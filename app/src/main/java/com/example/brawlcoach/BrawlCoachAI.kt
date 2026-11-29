@@ -29,6 +29,14 @@ object BrawlCoachAI {
         BIG_GAME,
         BOSS_FIGHT,
         ROBO_RUMBLE,
+        SIEGE,
+        LONE_STAR,
+        TAKEDOWN,
+        HUNTERS,
+        PRESENT_PLUNDER,
+        TROPHY_THIEVES,
+        HOLD_THE_TROPHY,
+        LAST_STAND,
         UNKNOWN
     }
 
@@ -54,8 +62,10 @@ object BrawlCoachAI {
 
             mode.contains("survivant") ||
             mode.contains("showdown") ||
-            mode.contains("solo") ||
-            mode.contains("duo") -> ModeType.SHOWDOWN
+            mode == "solo" ||
+            mode == "duo" ||
+            mode.contains("solo showdown") ||
+            mode.contains("duo showdown") -> ModeType.SHOWDOWN
 
             mode.contains("brawl ball") ||
             mode.contains("foot") -> ModeType.BRAWL_BALL
@@ -64,8 +74,7 @@ object BrawlCoachAI {
 
             mode.contains("volley") -> ModeType.VOLLEY
 
-            mode.contains("hockey") ||
-            mode.contains("brawl hockey") -> ModeType.HOCKEY
+            mode.contains("hockey") -> ModeType.HOCKEY
 
             mode.contains("braquage") ||
             mode.contains("heist") -> ModeType.HEIST
@@ -96,6 +105,30 @@ object BrawlCoachAI {
             mode.contains("robot") ||
             mode.contains("robo rumble") -> ModeType.ROBO_RUMBLE
 
+            mode.contains("siege") -> ModeType.SIEGE
+
+            mode.contains("lone star") ||
+            mode.contains("etoile solitaire") -> ModeType.LONE_STAR
+
+            mode.contains("takedown") ||
+            mode.contains("demolition") -> ModeType.TAKEDOWN
+
+            mode.contains("hunters") ||
+            mode.contains("chasseurs") -> ModeType.HUNTERS
+
+            mode.contains("present plunder") ||
+            mode.contains("vol de cadeaux") ||
+            mode.contains("vol de present") -> ModeType.PRESENT_PLUNDER
+
+            mode.contains("trophy thieves") ||
+            mode.contains("vol de trophee") -> ModeType.TROPHY_THIEVES
+
+            mode.contains("hold the trophy") ||
+            mode.contains("tenir le trophee") -> ModeType.HOLD_THE_TROPHY
+
+            mode.contains("last stand") ||
+            mode.contains("dernier combat") -> ModeType.LAST_STAND
+
             else -> ModeType.UNKNOWN
         }
     }
@@ -114,6 +147,7 @@ object BrawlCoachAI {
         }
 
         val mode = detectMode(modeName)
+        val normalizedMap = normalize(mapName)
 
         val allyNames = allies.filter { it.isNotBlank() }
         val enemyNames = enemies.filter { it.isNotBlank() }
@@ -164,188 +198,149 @@ object BrawlCoachAI {
                 val isDamage = role.contains("damage")
                 val isArtillery = role.contains("artillery")
 
-                // Adaptation au mode de jeu
+                val hasHealing =
+                    abilities.contains("heal") ||
+                    abilities.contains("healing") ||
+                    abilities.contains("soin") ||
+                    abilities.contains("soigne")
+
+                val hasShield =
+                    abilities.contains("shield") ||
+                    abilities.contains("bouclier")
+
+                val hasMobility =
+                    abilities.contains("dash") ||
+                    abilities.contains("teleport") ||
+                    abilities.contains("teleportation") ||
+                    abilities.contains("charge")
+
+                val hasControl =
+                    abilities.contains("slow") ||
+                    abilities.contains("ralent") ||
+                    abilities.contains("stun") ||
+                    abilities.contains("etour") ||
+                    abilities.contains("immobil")
+
+                // STRATEGIE PAR MODE
 
                 when (mode) {
 
                     ModeType.GEM_GRAB -> {
-                        if (isController) {
-                            addScore(13, "Bon contrôle du centre")
-                        }
-                        if (isSupport) {
-                            addScore(9, "Utile pour protéger le porteur de gemmes")
-                        }
-                        if (isMarksman) {
-                            addScore(7, "Bonne pression à distance")
-                        }
+                        if (isController) addScore(13, "Contrôle du centre")
+                        if (isSupport) addScore(10, "Protection des porteurs de gemmes")
+                        if (isMarksman) addScore(8, "Pression à distance")
                     }
 
                     ModeType.SHOWDOWN -> {
-                        if (isTank || isAssassin) {
-                            addScore(10, "Potentiel en combat rapproché")
-                        }
-                        if (isDamage) {
-                            addScore(7, "Bonne capacité de combat")
-                        }
-                        if (abilities.contains("shield") ||
-                            abilities.contains("bouclier") ||
-                            abilities.contains("heal") ||
-                            abilities.contains("soin")) {
-                            addScore(5, "Capacité utile pour survivre")
-                        }
+                        if (isTank || isAssassin) addScore(11, "Efficace en combat rapproché")
+                        if (isDamage) addScore(8, "Bonne capacité de combat")
+                        if (hasHealing || hasShield) addScore(6, "Meilleure survie")
+                        if (hasMobility) addScore(4, "Mobilité utile pour se repositionner")
                     }
 
-                    ModeType.BRAWL_BALL -> {
-                        if (isTank) {
-                            addScore(13, "Résistance utile pour avancer vers le but")
-                        }
-                        if (isAssassin) {
-                            addScore(10, "Potentiel d'infiltration offensive")
-                        }
-                        if (isController) {
-                            addScore(8, "Peut contrôler les accès au but")
-                        }
+                    ModeType.BRAWL_BALL,
+                    ModeType.PRESENT_PLUNDER,
+                    ModeType.TROPHY_THIEVES -> {
+                        if (isTank) addScore(13, "Résistance pour avancer vers l'objectif")
+                        if (isAssassin) addScore(10, "Mobilité pour attaquer rapidement")
+                        if (isController) addScore(9, "Contrôle des accès à l'objectif")
+                        if (hasMobility) addScore(4, "Mobilité offensive")
                     }
 
                     ModeType.BASKET -> {
-                        if (isTank) {
-                            addScore(12, "Résistance utile près du panier")
-                        }
-                        if (isAssassin) {
-                            addScore(9, "Mobilité et pression offensive")
-                        }
-                        if (isController) {
-                            addScore(8, "Contrôle de la zone du panier")
-                        }
+                        if (isTank) addScore(12, "Résistance près du panier")
+                        if (isAssassin) addScore(10, "Mobilité offensive")
+                        if (isController) addScore(9, "Contrôle de la zone du panier")
                     }
 
                     ModeType.VOLLEY,
                     ModeType.HOCKEY -> {
-                        if (isController) {
-                            addScore(12, "Contrôle de la zone de jeu")
-                        }
-                        if (isMarksman || isArtillery) {
-                            addScore(9, "Pression à distance")
-                        }
-                        if (isSupport) {
-                            addScore(7, "Soutien de l'équipe")
-                        }
+                        if (isController) addScore(12, "Contrôle de la zone de jeu")
+                        if (isMarksman || isArtillery) addScore(10, "Pression à distance")
+                        if (isSupport) addScore(8, "Soutien de l'équipe")
                     }
 
-                    ModeType.HEIST -> {
-                        if (isDamage) {
-                            addScore(13, "Potentiel de dégâts sur le coffre")
-                        }
-                        if (isTank) {
-                            addScore(9, "Peut avancer sous la pression")
-                        }
-                        if (isAssassin) {
-                            addScore(7, "Potentiel d'attaque rapide")
-                        }
+                    ModeType.HEIST,
+                    ModeType.TAKEDOWN -> {
+                        if (isDamage) addScore(14, "Potentiel de dégâts important sur l'objectif")
+                        if (isTank) addScore(9, "Peut avancer sous la pression")
+                        if (isAssassin) addScore(8, "Attaque rapide")
                     }
 
-                    ModeType.HOT_ZONE -> {
-                        if (isController) {
-                            addScore(14, "Excellent profil pour contrôler une zone")
-                        }
-                        if (isTank) {
-                            addScore(10, "Peut tenir une zone")
-                        }
-                        if (isSupport) {
-                            addScore(8, "Peut soutenir les alliés dans la zone")
-                        }
+                    ModeType.HOT_ZONE,
+                    ModeType.HOLD_THE_TROPHY -> {
+                        if (isController) addScore(14, "Contrôle de la zone")
+                        if (isTank) addScore(11, "Peut tenir la position")
+                        if (isSupport) addScore(9, "Soutien des alliés")
                     }
 
                     ModeType.KNOCKOUT,
                     ModeType.BOUNTY,
-                    ModeType.WIPEOUT -> {
-                        if (isMarksman) {
-                            addScore(13, "Profil adapté aux combats à distance")
-                        }
-                        if (isArtillery) {
-                            addScore(10, "Peut mettre la pression à distance")
-                        }
-                        if (isController) {
-                            addScore(8, "Peut limiter les déplacements adverses")
-                        }
+                    ModeType.WIPEOUT,
+                    ModeType.LONE_STAR -> {
+                        if (isMarksman) addScore(13, "Efficace à distance")
+                        if (isArtillery) addScore(10, "Pression à longue portée")
+                        if (isController) addScore(9, "Contrôle des déplacements adverses")
                     }
 
                     ModeType.DUELS -> {
-                        if (isAssassin) {
-                            addScore(10, "Potentiel en duel individuel")
-                        }
-                        if (isDamage) {
-                            addScore(9, "Capacité à éliminer rapidement")
-                        }
-                        if (isTank) {
-                            addScore(7, "Bonne résistance en combat")
-                        }
+                        if (isAssassin) addScore(11, "Potentiel en duel individuel")
+                        if (isDamage) addScore(10, "Capacité à éliminer rapidement")
+                        if (isTank) addScore(8, "Résistance en combat")
                     }
 
-                    ModeType.PAYLOAD -> {
-                        if (isTank) {
-                            addScore(12, "Peut accompagner la cargaison")
-                        }
-                        if (isController) {
-                            addScore(11, "Peut contrôler le parcours")
-                        }
-                        if (isDamage) {
-                            addScore(8, "Pression offensive")
-                        }
+                    ModeType.PAYLOAD,
+                    ModeType.SIEGE -> {
+                        if (isTank) addScore(12, "Résistance pour accompagner l'objectif")
+                        if (isController) addScore(11, "Contrôle du parcours")
+                        if (isDamage) addScore(9, "Pression offensive")
                     }
 
                     ModeType.BIG_GAME,
                     ModeType.BOSS_FIGHT,
-                    ModeType.ROBO_RUMBLE -> {
-                        if (isDamage) {
-                            addScore(12, "Potentiel de dégâts important")
-                        }
-                        if (isSupport) {
-                            addScore(9, "Peut aider à maintenir l'équipe")
-                        }
-                        if (isTank) {
-                            addScore(8, "Bonne résistance")
-                        }
+                    ModeType.ROBO_RUMBLE,
+                    ModeType.LAST_STAND -> {
+                        if (isDamage) addScore(13, "Potentiel de dégâts important")
+                        if (isSupport) addScore(10, "Soutien et maintien de l'équipe")
+                        if (isTank) addScore(9, "Bonne résistance")
+                    }
+
+                    ModeType.HUNTERS -> {
+                        if (isAssassin) addScore(12, "Mobilité pour chasser les adversaires")
+                        if (isDamage) addScore(10, "Capacité d'élimination")
+                        if (isMarksman) addScore(8, "Pression à distance")
                     }
 
                     ModeType.UNKNOWN -> {
-                        if (isDamage || isController) {
-                            addScore(4, "Profil polyvalent")
-                        }
+                        if (isController) addScore(8, "Profil polyvalent et contrôle")
+                        if (isDamage) addScore(8, "Bon potentiel offensif")
+                        if (isMarksman) addScore(7, "Pression à distance")
+                        if (isTank) addScore(6, "Résistance")
+                        if (isSupport) addScore(6, "Soutien de l'équipe")
+                        if (isAssassin) addScore(6, "Mobilité offensive")
+                        if (isArtillery) addScore(6, "Pression de zone")
                     }
                 }
 
-                // Analyse des capacités
+                // CAPACITES
 
-                if (abilities.contains("heal") ||
-                    abilities.contains("healing") ||
-                    abilities.contains("soin") ||
-                    abilities.contains("healing")) {
+                if (hasHealing) {
                     addScore(5, "Dispose d'une capacité de soin")
                 }
 
-                if (abilities.contains("shield") ||
-                    abilities.contains("bouclier")) {
+                if (hasShield) {
                     addScore(4, "Dispose d'une capacité défensive")
                 }
 
-                if (abilities.contains("slow") ||
-                    abilities.contains("ralent")) {
-                    addScore(4, "Dispose d'un ralentissement")
-                }
-
-                if (abilities.contains("stun") ||
-                    abilities.contains("etour")) {
+                if (hasControl) {
                     addScore(4, "Dispose d'une capacité de contrôle")
                 }
 
-                if (abilities.contains("dash") ||
-                    abilities.contains("teleport") ||
-                    abilities.contains("teleportation")) {
+                if (hasMobility) {
                     addScore(3, "Dispose d'une capacité de mobilité")
                 }
 
-                // Complémentarité des rôles si les alliés sont renseignés
+                // COMPLEMENTARITE DE L'EQUIPE
 
                 if (allyClasses.isNotEmpty()) {
                     val sameRole = allyClasses.count {
@@ -360,7 +355,7 @@ object BrawlCoachAI {
                     }
                 }
 
-                // Diversité face aux adversaires si renseignés
+                // COMPARAISON AVEC LES ADVERSAIRES
 
                 val enemyRoleCount = enemyClasses.count {
                     normalize(it) == role
@@ -369,6 +364,16 @@ object BrawlCoachAI {
                 if (enemyRoleCount > 0) {
                     score -= enemyRoleCount * 2
                     reasons.add("Diversifie les rôles face aux adversaires")
+                }
+
+                // CARTE : elle est conservée pour les prochaines
+                // règles spécifiques lorsqu'une donnée de carte fiable
+                // sera disponible dans le catalogue.
+
+                if (normalizedMap.isNotBlank()) {
+                    reasons.add("Carte prise en compte : $mapName")
+                } else {
+                    reasons.add("Recommandation basée sur le mode de jeu")
                 }
 
                 if (reasons.isEmpty()) {
