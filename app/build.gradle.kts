@@ -28,4 +28,5 @@ android {
 
 dependencies {
     implementation("com.google.mlkit:text-recognition:16.0.1")
+    implementation("org.jsoup:jsoup:1.21.2")
 }
