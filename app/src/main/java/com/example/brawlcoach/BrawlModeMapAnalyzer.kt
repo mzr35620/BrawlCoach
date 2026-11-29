@@ -16,19 +16,21 @@ object BrawlModeMapAnalyzer {
         TextRecognizerOptions.DEFAULT_OPTIONS
     )
 
-    // Noms français et anglais des modes.
+    // Alias français et anglais des modes.
     private val modeAliases = mapOf(
         "gem grab" to listOf(
             "razzia de gemmes",
             "razzia de gemme",
             "razzia gemmes",
+            "razzia",
             "gem grab",
             "gemgrab"
         ),
         "brawl ball" to listOf(
             "brawlball",
             "brawl ball",
-            "balle brawl"
+            "balle brawl",
+            "football"
         ),
         "showdown" to listOf(
             "survivant",
@@ -78,7 +80,8 @@ object BrawlModeMapAnalyzer {
         "brawl hockey" to listOf(
             "brawl hockey",
             "hockey brawl",
-            "brawlhockey"
+            "brawlhockey",
+            "hockey"
         ),
         "payload" to listOf(
             "cargaison",
@@ -98,6 +101,45 @@ object BrawlModeMapAnalyzer {
             "robo rumble",
             "robots a gogo",
             "roborumble"
+        ),
+        "siege" to listOf(
+            "siege",
+            "siège"
+        ),
+        "takedown" to listOf(
+            "takedown",
+            "demolition"
+        ),
+        "lone star" to listOf(
+            "lone star",
+            "etoile solitaire"
+        ),
+        "hunters" to listOf(
+            "hunters",
+            "chasseurs"
+        ),
+        "present plunder" to listOf(
+            "present plunder",
+            "vol de cadeaux"
+        ),
+        "trophy thieves" to listOf(
+            "trophy thieves",
+            "vol de trophees",
+            "vol de trophées"
+        ),
+        "hold the trophy" to listOf(
+            "hold the trophy",
+            "tenir le trophee",
+            "tenir le trophée"
+        ),
+        "last stand" to listOf(
+            "last stand",
+            "dernier combat"
+        ),
+        "trophy escape" to listOf(
+            "trophy escape",
+            "fuite de trophees",
+            "fuite de trophées"
         )
     )
 
@@ -122,7 +164,6 @@ object BrawlModeMapAnalyzer {
         return normalize(value).replace(" ", "")
     }
 
-    // Distance de Levenshtein pour tolérer les erreurs OCR.
     private fun levenshtein(
         first: String,
         second: String
@@ -211,7 +252,6 @@ object BrawlModeMapAnalyzer {
             return 0.98
         }
 
-        // Comparaison avec chaque ligne OCR.
         val lines = text.lines().filter {
             it.isNotBlank()
         }
@@ -225,7 +265,6 @@ object BrawlModeMapAnalyzer {
             )
         }
 
-        // Comparaison avec deux lignes consécutives.
         for (i in 0 until lines.size - 1) {
             best = max(
                 best,
@@ -236,7 +275,6 @@ object BrawlModeMapAnalyzer {
             )
         }
 
-        // Tolérance limitée pour les erreurs de lecture.
         val threshold = when {
             compactPhrase.length >= 12 -> 0.78
             compactPhrase.length >= 8 -> 0.84
@@ -246,41 +284,59 @@ object BrawlModeMapAnalyzer {
         return if (best >= threshold) best else 0.0
     }
 
-    private fun getModeCandidates(
+    // Recherche des alias associés à un nom du catalogue.
+    private fun aliasesFor(
         mode: BrawlGameMode
     ): List<String> {
+
+        val candidates = listOf(
+            mode.name,
+            mode.scHash,
+            mode.tid
+        )
+
+        val result = mutableListOf<String>()
+
+        for ((canonical, aliases) in modeAliases) {
+
+            val canonicalCompact = compact(canonical)
+
+            val matches = candidates.any { candidate ->
+                val candidateCompact = compact(candidate)
+
+                candidateCompact == canonicalCompact ||
+                    candidateCompact.contains(canonicalCompact) ||
+                    canonicalCompact.contains(candidateCompact) &&
+                    candidateCompact.length >= 5
+            }
+
+            if (matches) {
+                result.add(canonical)
+                result.addAll(aliases)
+            }
+        }
+
+        return result
+    }
+
+    // Score d'un mode : catalogue + alias français/anglais.
+    private fun modeScore(
+        text: String,
+        mode: BrawlGameMode
+    ): Double {
 
         val candidates = mutableListOf<String>()
 
         candidates.add(mode.name)
         candidates.add(mode.scHash)
         candidates.add(mode.tid)
-
-        val keys = listOf(
-            mode.name,
-            mode.scHash,
-            mode.tid
-        ).map {
-            normalize(it).replace(" ", "")
-        }
-
-        modeAliases.forEach { (canonical, aliases) ->
-
-            val normalizedCanonical =
-                normalize(canonical).replace(" ", "")
-
-            if (keys.any {
-                it == normalizedCanonical ||
-                    it.contains(normalizedCanonical)
-            }) {
-                candidates.add(canonical)
-                candidates.addAll(aliases)
-            }
-        }
+        candidates.addAll(aliasesFor(mode))
 
         return candidates
             .filter { it.isNotBlank() }
-            .distinctBy { normalize(it) }
+            .maxOfOrNull { candidate ->
+                phraseScore(text, candidate)
+            } ?: 0.0
     }
 
     private fun detectMode(
@@ -295,19 +351,14 @@ object BrawlModeMapAnalyzer {
         return modes
             .filter { !it.disabled }
             .map { mode ->
-
-                val score = getModeCandidates(mode)
-                    .maxOfOrNull { candidate ->
-                        phraseScore(text, candidate)
-                    } ?: 0.0
-
-                mode to score
+                mode to modeScore(text, mode)
             }
             .filter { it.second > 0.0 }
             .maxByOrNull { it.second }
             ?.first
     }
 
+    // Recherche d'une carte uniquement dans le mode détecté.
     private fun detectMap(
         text: String,
         maps: List<BrawlMap>,
@@ -369,13 +420,14 @@ object BrawlModeMapAnalyzer {
                 val modes = BrawlModeMapStore.modes
                 val maps = BrawlModeMapStore.maps
 
-                // 1. Recherche du mode dans le catalogue BrawlAPI.
+                // 1. Détection du mode avec les noms du catalogue
+                // et les alias français/anglais.
                 val detectedMode = detectMode(
                     rawText,
                     modes
                 )
 
-                // 2. Recherche de la carte compatible.
+                // 2. Détection de la carte correspondant au mode.
                 val detectedMap = detectedMode?.let { mode ->
                     detectMap(
                         rawText,
@@ -390,7 +442,6 @@ object BrawlModeMapAnalyzer {
                     detectedText = normalize(rawText)
                 )
 
-                // Conservation du dernier résultat.
                 BrawlModeMapStore.updateDetection(result)
 
                 onResult(Result.success(result))
