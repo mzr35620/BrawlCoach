@@ -25,6 +25,7 @@ class MainActivity : Activity() {
     private lateinit var result: TextView
     private lateinit var loadButton: Button
     private lateinit var captureButton: Button
+    private lateinit var statsButton: Button
 
     private var allBrawlers: List<Brawler> = emptyList()
     private var allMaps: List<BrawlMap> = emptyList()
@@ -53,7 +54,6 @@ class MainActivity : Activity() {
                 BrawlCaptureService.EXTRA_STATUS
             ) ?: "Analyse en cours..."
 
-            // Chaque nouvelle analyse remplace les anciennes valeurs.
             selectedMode = intent.getStringExtra(
                 BrawlCaptureService.EXTRA_MODE
             )?.takeIf { it.isNotBlank() } ?: ""
@@ -181,6 +181,14 @@ class MainActivity : Activity() {
             }
         }
 
+        statsButton = Button(this).apply {
+            text = "TESTER LES STATISTIQUES BRAWLPRO"
+
+            setOnClickListener {
+                testBrawlProStats()
+            }
+        }
+
         result = TextView(this).apply {
             text = "Charge les données BrawlAPI pour commencer."
             textSize = 16f
@@ -194,6 +202,7 @@ class MainActivity : Activity() {
         content.addView(overlayButton)
         content.addView(captureButton)
         content.addView(loadButton)
+        content.addView(statsButton)
         content.addView(result)
 
         val scrollView = ScrollView(this)
@@ -361,6 +370,65 @@ class MainActivity : Activity() {
         }.start()
     }
 
+    private fun testBrawlProStats() {
+
+        statsButton.isEnabled = false
+        statsButton.text = "RÉCUPÉRATION..."
+        result.text =
+            "Connexion à BrawlPro...\n\n" +
+            "Test de la carte Undermine."
+
+        Thread {
+
+            try {
+
+                val stats = BrawlProStats.fetchMapStats("undermine")
+
+                runOnUiThread {
+
+                    statsButton.isEnabled = true
+                    statsButton.text = "RETENTER LE TEST BRAWLPRO"
+
+                    result.text = buildString {
+
+                        append("TEST BRAWLPRO\n\n")
+                        append("Carte : Undermine\n\n")
+
+                        if (stats.isEmpty()) {
+                            append(
+                                "Aucune statistique exploitable trouvée.\n\n" +
+                                "Le format de la page devra être vérifié."
+                            )
+                        } else {
+
+                            append("${stats.size} combattants récupérés.\n\n")
+
+                            stats.take(15).forEachIndexed { index, stat ->
+
+                                append("${index + 1}. ${stat.name}\n")
+                                append("Victoires : ${stat.winRate}%\n")
+                                append("Joueur vedette : ${stat.starPlayerRate}%\n")
+                                append("Sélections : ${stat.picks}\n\n")
+                            }
+                        }
+                    }
+                }
+
+            } catch (e: Exception) {
+
+                runOnUiThread {
+
+                    statsButton.isEnabled = true
+                    statsButton.text = "RETENTER LE TEST BRAWLPRO"
+
+                    result.text =
+                        "ERREUR BRAWLPRO\n\n${e.javaClass.simpleName}\n${e.message}"
+                }
+            }
+
+        }.start()
+    }
+
     private fun recommendBrawlers() {
 
         if (allBrawlers.isEmpty()) {
@@ -373,7 +441,6 @@ class MainActivity : Activity() {
             return
         }
 
-        // La carte est facultative.
         val recommendations = BrawlCoachAI.recommend(
             brawlers = allBrawlers,
             modeName = selectedMode,
@@ -391,7 +458,6 @@ class MainActivity : Activity() {
         result.text = buildString {
 
             append("🏆 TOP 3 BRAWL COACH\n\n")
-
             append("Mode : $selectedMode\n")
 
             append(
