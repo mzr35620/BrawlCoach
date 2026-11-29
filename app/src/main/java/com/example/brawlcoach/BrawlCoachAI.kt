@@ -22,6 +22,28 @@ object BrawlCoachAI {
         HOLD_THE_TROPHY, LAST_STAND, UNKNOWN
     }
 
+    @Volatile
+    private var cachedStatsMapName: String = ""
+
+    @Volatile
+    private var cachedMapStats: List<BrawlProBrawlerStat> = emptyList()
+
+    /**
+     * Appelé après la récupération des statistiques BrawlPro.
+     */
+    fun setMapStats(
+        mapName: String,
+        stats: List<BrawlProBrawlerStat>
+    ) {
+        cachedStatsMapName = normalize(mapName)
+        cachedMapStats = stats.toList()
+    }
+
+    fun clearMapStats() {
+        cachedStatsMapName = ""
+        cachedMapStats = emptyList()
+    }
+
     private fun normalize(value: String): String {
         return Normalizer.normalize(
             value.lowercase(Locale.ROOT),
@@ -171,6 +193,23 @@ object BrawlCoachAI {
             normalize(it.name)
         }
 
+        // Les statistiques ne sont utilisées que pour la carte chargée.
+        val normalizedMapName = normalize(mapName)
+
+        val statsForCurrentMap =
+            if (
+                normalizedMapName.isNotBlank() &&
+                normalizedMapName == cachedStatsMapName
+            ) {
+                cachedMapStats
+            } else {
+                emptyList()
+            }
+
+        val statsByBrawler = statsForCurrentMap.associateBy {
+            normalize(it.name)
+        }
+
         return brawlers
             .filter { candidate ->
                 normalize(candidate.name) !in allyNames &&
@@ -178,7 +217,7 @@ object BrawlCoachAI {
             }
             .map { candidate ->
 
-                var score = 50
+                var strategicScore = 50
                 val reasons = mutableListOf<String>()
 
                 val role = roleOf(candidate.className)
@@ -191,7 +230,7 @@ object BrawlCoachAI {
                 )
 
                 fun add(points: Int, reason: String) {
-                    score += points
+                    strategicScore += points
                     reasons.add(reason)
                 }
 
@@ -343,7 +382,7 @@ object BrawlCoachAI {
                     if (sameRole == 0) {
                         add(6, "Complète les rôles de l'équipe")
                     } else if (sameRole >= 2) {
-                        score -= 5
+                        strategicScore -= 5
                         reasons.add("Rôle déjà très présent dans l'équipe")
                     }
 
@@ -357,7 +396,6 @@ object BrawlCoachAI {
                 }
 
                 // EQUILIBRE FACE AUX ADVERSAIRES
-                // Pas de faux bonus de contre sans données de matchup fiables.
 
                 if (enemyRoles.isNotEmpty()) {
                     val differentRole = enemyRoles.none {
@@ -369,9 +407,53 @@ object BrawlCoachAI {
                     }
                 }
 
-                // CARTE
-                // Le nom est conservé, mais aucun bonus artificiel
-                // n'est attribué sans statistiques fiables par carte.
+                // SCORE STRATEGIQUE
+
+                val safeStrategicScore =
+                    strategicScore.coerceIn(0, 100)
+
+                // STATISTIQUES REELLES BRAWLPRO
+
+                val stats = statsByBrawler[normalize(candidate.name)]
+
+                val finalScore = if (
+                    stats != null &&
+                    stats.picks > 0
+                ) {
+
+                    val winRate = stats.winRate.coerceIn(0.0, 100.0)
+                    val starRate = stats.starPlayerRate.coerceIn(0.0, 100.0)
+
+                    // Le taux de victoire est prioritaire.
+                    val performanceScore =
+                        (winRate * 0.75) + (starRate * 0.25)
+
+                    // Plus il y a de sélections, plus les données pèsent.
+                    val confidence =
+                        stats.picks.toDouble() /
+                            (stats.picks.toDouble() + 5000.0)
+
+                    val statsWeight = 0.65 * confidence
+
+                    reasons.add(
+                        "BrawlPro : victoires ${"%.1f".format(Locale.FRANCE, winRate)} %"
+                    )
+                    reasons.add(
+                        "Joueur vedette : ${"%.1f".format(Locale.FRANCE, starRate)} %"
+                    )
+                    reasons.add(
+                        "Sélections : ${stats.picks}"
+                    )
+
+                    (
+                        safeStrategicScore * (1.0 - statsWeight) +
+                            performanceScore * statsWeight
+                    ).toInt().coerceIn(0, 100)
+
+                } else {
+                    reasons.add("Classement basé sur l'analyse stratégique")
+                    safeStrategicScore
+                }
 
                 if (mapName.isNotBlank()) {
                     reasons.add("Carte détectée : $mapName")
@@ -379,13 +461,9 @@ object BrawlCoachAI {
                     reasons.add("Analyse basée sur le mode de jeu")
                 }
 
-                if (reasons.isEmpty()) {
-                    reasons.add("Profil général")
-                }
-
                 CoachRecommendation(
                     brawler = candidate,
-                    score = score.coerceIn(0, 100),
+                    score = finalScore,
                     reasons = reasons.distinct()
                 )
             }
