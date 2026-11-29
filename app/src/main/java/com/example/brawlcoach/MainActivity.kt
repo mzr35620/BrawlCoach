@@ -19,6 +19,8 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import java.text.Normalizer
+import java.util.Locale
 
 class MainActivity : Activity() {
 
@@ -35,6 +37,8 @@ class MainActivity : Activity() {
     private var selectedMap = ""
 
     private var lastRecommendationKey = ""
+    private var statsLoadingMap = ""
+    private var statsLoadedMap = ""
 
     companion object {
         private const val REQUEST_CAPTURE = 2001
@@ -65,12 +69,19 @@ class MainActivity : Activity() {
             if (selectedMode.isNotBlank() &&
                 allBrawlers.isNotEmpty()
             ) {
-
                 val key = "$selectedMode|$selectedMap"
 
                 if (key != lastRecommendationKey) {
                     lastRecommendationKey = key
                     recommendBrawlers()
+                }
+
+                if (selectedMap.isNotBlank()) {
+                    loadMapStats(selectedMap)
+                } else {
+                    BrawlCoachAI.clearMapStats()
+                    statsLoadedMap = ""
+                    statsLoadingMap = ""
                 }
 
             } else {
@@ -345,6 +356,10 @@ class MainActivity : Activity() {
                     if (selectedMode.isNotBlank()) {
                         lastRecommendationKey = ""
                         recommendBrawlers()
+
+                        if (selectedMap.isNotBlank()) {
+                            loadMapStats(selectedMap)
+                        }
                     } else {
                         result.text =
                             "DONNÉES CHARGÉES !\n\n" +
@@ -370,6 +385,92 @@ class MainActivity : Activity() {
         }.start()
     }
 
+    private fun normalizeMapSlug(value: String): String {
+        return Normalizer.normalize(
+            value.lowercase(Locale.ROOT),
+            Normalizer.Form.NFD
+        )
+            .replace(Regex("\\p{Mn}+"), "")
+            .replace(Regex("[^a-z0-9]+"), "-")
+            .trim('-')
+    }
+
+    private fun loadMapStats(mapName: String) {
+
+        val mapKey = normalizeMapSlug(mapName)
+
+        if (mapKey.isBlank()) {
+            return
+        }
+
+        if (statsLoadedMap == mapKey ||
+            statsLoadingMap == mapKey
+        ) {
+            return
+        }
+
+        statsLoadingMap = mapKey
+
+        // Évite de conserver les statistiques de l'ancienne carte.
+        BrawlCoachAI.clearMapStats()
+        statsLoadedMap = ""
+
+        Thread {
+
+            try {
+
+                val stats = BrawlProStats.fetchMapStats(mapKey)
+
+                runOnUiThread {
+
+                    statsLoadingMap = ""
+
+                    if (normalizeMapSlug(selectedMap) != mapKey) {
+                        return@runOnUiThread
+                    }
+
+                    if (stats.isNotEmpty()) {
+
+                        BrawlCoachAI.setMapStats(
+                            mapName = selectedMap,
+                            stats = stats
+                        )
+
+                        statsLoadedMap = mapKey
+                        lastRecommendationKey = "$selectedMode|$selectedMap|stats"
+                        recommendBrawlers()
+
+                    } else {
+
+                        BrawlCoachAI.clearMapStats()
+
+                        result.text =
+                            "Aucune statistique BrawlPro trouvée pour $mapName.\n\n" +
+                            "Le classement stratégique reste actif."
+
+                    }
+                }
+
+            } catch (e: Exception) {
+
+                runOnUiThread {
+
+                    statsLoadingMap = ""
+
+                    if (normalizeMapSlug(selectedMap) == mapKey) {
+                        BrawlCoachAI.clearMapStats()
+
+                        result.text =
+                            "BrawlPro indisponible pour $mapName.\n\n" +
+                            "Le classement stratégique reste actif.\n\n" +
+                            e.javaClass.simpleName
+                    }
+                }
+            }
+
+        }.start()
+    }
+
     private fun testBrawlProStats() {
 
         statsButton.isEnabled = false
@@ -388,6 +489,24 @@ class MainActivity : Activity() {
 
                     statsButton.isEnabled = true
                     statsButton.text = "RETENTER LE TEST BRAWLPRO"
+
+                    if (stats.isNotEmpty()) {
+
+                        BrawlCoachAI.setMapStats(
+                            mapName = "Undermine",
+                            stats = stats
+                        )
+
+                        statsLoadedMap = "undermine"
+
+                        if (normalizeMapSlug(selectedMap) == "undermine" &&
+                            selectedMode.isNotBlank()
+                        ) {
+                            lastRecommendationKey =
+                                "$selectedMode|$selectedMap|stats"
+                            recommendBrawlers()
+                        }
+                    }
 
                     result.text = buildString {
 
@@ -410,6 +529,11 @@ class MainActivity : Activity() {
                                 append("Joueur vedette : ${stat.starPlayerRate}%\n")
                                 append("Sélections : ${stat.picks}\n\n")
                             }
+
+                            append(
+                                "Statistiques transmises à Brawl Coach " +
+                                "pour la carte Undermine."
+                            )
                         }
                     }
                 }
@@ -455,6 +579,10 @@ class MainActivity : Activity() {
             return
         }
 
+        val statsAvailable =
+            selectedMap.isNotBlank() &&
+            statsLoadedMap == normalizeMapSlug(selectedMap)
+
         result.text = buildString {
 
             append("🏆 TOP 3 BRAWL COACH\n\n")
@@ -466,6 +594,14 @@ class MainActivity : Activity() {
                         "Non reconnue - analyse par mode"
                     }
                 }\n\n"
+            )
+
+            append(
+                if (statsAvailable) {
+                    "Statistiques BrawlPro + analyse stratégique\n\n"
+                } else {
+                    "Analyse stratégique - statistiques en attente\n\n"
+                }
             )
 
             recommendations.forEachIndexed { index, recommendation ->
@@ -488,8 +624,13 @@ class MainActivity : Activity() {
             append("Analyse automatique terminée.\n\n")
 
             append(
-                "Classement indicatif basé sur les règles " +
-                "stratégiques intégrées à Brawl Coach."
+                if (statsAvailable) {
+                    "Classement combinant les statistiques disponibles " +
+                    "et les critères stratégiques."
+                } else {
+                    "Classement indicatif basé sur les règles " +
+                    "stratégiques intégrées à Brawl Coach."
+                }
             )
         }
     }
