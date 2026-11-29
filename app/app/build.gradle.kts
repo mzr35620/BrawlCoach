@@ -28,4 +28,7 @@ android {
 
 dependencies {
     implementation("com.google.mlkit:text-recognition:16.0.1")
+
+    // Analyse HTML pour les statistiques BrawlPro
+    implementation("org.jsoup:jsoup:1.24.1")
 }
