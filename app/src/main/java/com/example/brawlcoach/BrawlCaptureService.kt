@@ -40,7 +40,9 @@ class BrawlCaptureService : Service() {
 
         private const val CHANNEL_ID = "brawl_capture"
         private const val NOTIFICATION_ID = 2002
-        private const val OCR_INTERVAL_MS = 1200L
+
+        // Analyse régulière sans saturer le téléphone.
+        private const val OCR_INTERVAL_MS = 1000L
     }
 
     private var projection: MediaProjection? = null
@@ -48,10 +50,10 @@ class BrawlCaptureService : Service() {
     private var imageReader: ImageReader? = null
 
     @Volatile
-    private var frameReceived = false
+    private var captureActive = false
 
     @Volatile
-    private var captureActive = false
+    private var frameReceived = false
 
     private var ocrInProgress = false
     private var lastOcrTime = 0L
@@ -84,22 +86,22 @@ class BrawlCaptureService : Service() {
         sendBroadcast(intent)
     }
 
-    private fun tryStartAnalysis(): Boolean =
+    private fun tryStartAnalysis(): Boolean {
         synchronized(frameLock) {
-
             val now = SystemClock.elapsedRealtime()
 
             if (!captureActive ||
                 ocrInProgress ||
                 now - lastOcrTime < OCR_INTERVAL_MS
             ) {
-                false
-            } else {
-                ocrInProgress = true
-                lastOcrTime = now
-                true
+                return false
             }
+
+            ocrInProgress = true
+            lastOcrTime = now
+            return true
         }
+    }
 
     private fun finishAnalysis(bitmap: Bitmap?) {
 
@@ -141,7 +143,7 @@ class BrawlCaptureService : Service() {
 
         val notification = Notification.Builder(this, CHANNEL_ID)
             .setContentTitle("Brawl Coach")
-            .setContentText("Détection du mode et de la carte")
+            .setContentText("Analyse visuelle de Brawl Stars")
             .setSmallIcon(android.R.drawable.ic_menu_view)
             .setOngoing(true)
             .build()
@@ -196,6 +198,14 @@ class BrawlCaptureService : Service() {
         @Suppress("DEPRECATION")
         windowManager.defaultDisplay.getRealMetrics(metrics)
 
+        if (metrics.widthPixels <= 0 ||
+            metrics.heightPixels <= 0
+        ) {
+            sendStatus("Dimensions de l'écran invalides.")
+            stopSelf()
+            return
+        }
+
         frameReceived = false
         captureActive = true
 
@@ -230,7 +240,7 @@ class BrawlCaptureService : Service() {
                                 frameReceived = true
 
                                 sendStatus(
-                                    "Image reçue. Détection du mode et de la carte."
+                                    "Image reçue. Analyse visuelle active."
                                 )
                             }
 
@@ -238,13 +248,23 @@ class BrawlCaptureService : Service() {
 
                         } else {
                             finishAnalysis(null)
+
+                            sendStatus(
+                                "Image reçue mais conversion impossible."
+                            )
                         }
                     }
                 }
 
             } catch (e: Exception) {
+
                 finishAnalysis(null)
-                sendStatus("Erreur de lecture de l'image.")
+
+                if (captureActive) {
+                    sendStatus(
+                        "Erreur de lecture de l'image."
+                    )
+                }
 
             } finally {
                 image?.close()
@@ -265,10 +285,12 @@ class BrawlCaptureService : Service() {
 
         if (virtualDisplay != null) {
             sendStatus(
-                "Capture démarrée. En attente de l'écran classé."
+                "Capture démarrée. En attente de Brawl Stars."
             )
         } else {
             sendStatus("Impossible de démarrer la capture.")
+            stopCapture()
+            stopSelf()
         }
     }
 
@@ -278,7 +300,11 @@ class BrawlCaptureService : Service() {
             analysisExecutor.execute {
 
                 try {
-                    // Analyse OCR locale du mode et de la carte.
+                    if (!captureActive) {
+                        finishAnalysis(bitmap)
+                        return@execute
+                    }
+
                     BrawlModeMapAnalyzer.analyze(bitmap) { result ->
 
                         try {
@@ -292,11 +318,8 @@ class BrawlCaptureService : Service() {
                                             detection
                                         )
 
-                                        val mode =
-                                            detection.modeName
-
-                                        val map =
-                                            detection.mapName
+                                        val mode = detection.modeName
+                                        val map = detection.mapName
 
                                         val message = when {
                                             mode != null && map != null ->
@@ -309,7 +332,7 @@ class BrawlCaptureService : Service() {
                                                 "Carte détectée : $map | Mode non reconnu"
 
                                             else ->
-                                                "Mode et carte non reconnus. En attente..."
+                                                "Analyse effectuée. Mode et carte non reconnus."
                                         }
 
                                         sendStatus(
@@ -321,7 +344,7 @@ class BrawlCaptureService : Service() {
 
                                     onFailure = {
                                         sendStatus(
-                                            "Erreur pendant la détection du mode et de la carte."
+                                            "Erreur pendant la détection."
                                         )
                                     }
                                 )
@@ -348,9 +371,11 @@ class BrawlCaptureService : Service() {
 
             finishAnalysis(bitmap)
 
-            sendStatus(
-                "Impossible de lancer l'analyse."
-            )
+            if (captureActive) {
+                sendStatus(
+                    "Impossible de lancer l'analyse."
+                )
+            }
         }
     }
 
@@ -359,7 +384,7 @@ class BrawlCaptureService : Service() {
         if (image.planes.isEmpty()) return null
 
         val plane = image.planes[0]
-        val buffer: ByteBuffer = plane.buffer
+        val buffer: ByteBuffer = plane.buffer.duplicate()
 
         val pixelStride = plane.pixelStride
         val rowStride = plane.rowStride
@@ -367,26 +392,35 @@ class BrawlCaptureService : Service() {
         val width = image.width
         val height = image.height
 
-        if (width <= 0 || height <= 0) return null
+        if (width <= 0 ||
+            height <= 0 ||
+            pixelStride < 4 ||
+            rowStride < width * pixelStride
+        ) {
+            return null
+        }
+
+        val requiredBytes =
+            (height - 1) * rowStride +
+                (width - 1) * pixelStride + 4
+
+        if (buffer.remaining() < requiredBytes) {
+            return null
+        }
 
         val pixels = IntArray(width * height)
-        val rowPadding = rowStride - pixelStride * width
+        val rowBuffer = ByteArray(buffer.remaining())
 
-        if (pixelStride < 4 || rowPadding < 0) return null
-
-        val rowBuffer = ByteArray(rowStride * height)
-
-        buffer.rewind()
-        buffer.get(
-            rowBuffer,
-            0,
-            minOf(buffer.remaining(), rowBuffer.size)
-        )
+        buffer.get(rowBuffer)
 
         for (y in 0 until height) {
             for (x in 0 until width) {
 
                 val offset = y * rowStride + x * pixelStride
+
+                if (offset + 3 >= rowBuffer.size) {
+                    return null
+                }
 
                 val r = rowBuffer[offset].toInt() and 0xFF
                 val g = rowBuffer[offset + 1].toInt() and 0xFF
@@ -418,6 +452,10 @@ class BrawlCaptureService : Service() {
         imageReader?.setOnImageAvailableListener(null, null)
         imageReader?.close()
         imageReader = null
+
+        synchronized(frameLock) {
+            ocrInProgress = false
+        }
     }
 
     private fun stopCapture() {
