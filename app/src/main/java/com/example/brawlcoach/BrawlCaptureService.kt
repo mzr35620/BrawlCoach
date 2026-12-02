@@ -37,11 +37,11 @@ class BrawlCaptureService : Service() {
         const val EXTRA_STATUS = "status"
         const val EXTRA_MODE = "detected_mode"
         const val EXTRA_MAP = "detected_map"
+        const val EXTRA_DETECTED_TEXT = "detected_text"
 
         private const val CHANNEL_ID = "brawl_capture"
         private const val NOTIFICATION_ID = 2002
 
-        // Analyse régulière sans saturer le téléphone.
         private const val OCR_INTERVAL_MS = 1000L
     }
 
@@ -68,19 +68,16 @@ class BrawlCaptureService : Service() {
     private fun sendStatus(
         message: String,
         mode: String? = null,
-        map: String? = null
+        map: String? = null,
+        detectedText: String? = null
     ) {
         val intent = Intent(ACTION_STATUS).apply {
             setPackage(packageName)
             putExtra(EXTRA_STATUS, message)
 
-            if (mode != null) {
-                putExtra(EXTRA_MODE, mode)
-            }
-
-            if (map != null) {
-                putExtra(EXTRA_MAP, map)
-            }
+            putExtra(EXTRA_MODE, mode ?: "")
+            putExtra(EXTRA_MAP, map ?: "")
+            putExtra(EXTRA_DETECTED_TEXT, detectedText ?: "")
         }
 
         sendBroadcast(intent)
@@ -261,9 +258,7 @@ class BrawlCaptureService : Service() {
                 finishAnalysis(null)
 
                 if (captureActive) {
-                    sendStatus(
-                        "Erreur de lecture de l'image."
-                    )
+                    sendStatus("Erreur de lecture de l'image.")
                 }
 
             } finally {
@@ -336,9 +331,10 @@ class BrawlCaptureService : Service() {
                                         }
 
                                         sendStatus(
-                                            message,
-                                            mode,
-                                            map
+                                            message = message,
+                                            mode = mode,
+                                            map = map,
+                                            detectedText = detection.detectedText
                                         )
                                     },
 
@@ -372,9 +368,7 @@ class BrawlCaptureService : Service() {
             finishAnalysis(bitmap)
 
             if (captureActive) {
-                sendStatus(
-                    "Impossible de lancer l'analyse."
-                )
+                sendStatus("Impossible de lancer l'analyse.")
             }
         }
     }
