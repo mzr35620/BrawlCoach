@@ -723,5 +723,7 @@ class MainActivity : Activity() {
             output.append("\n")
         }
 
-        result.text = output.toString()
+                result.text = output.toString()
     }
+
+}
