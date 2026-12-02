@@ -693,4 +693,35 @@ class MainActivity : Activity() {
             return
         }
 
-        val recommendations = Br
+                val recommendations = BrawlCoachAI.recommend(
+            brawlers = allBrawlers,
+            modeName = selectedMode,
+            mapName = selectedMap,
+            allies = emptyList(),
+            enemies = emptyList(),
+            limit = 3
+        )
+
+        if (recommendations.isEmpty()) {
+            result.text = "Aucune recommandation disponible pour ce mode."
+            return
+        }
+
+        val output = StringBuilder()
+        output.append("TOP 3 DES BRAWLERS\n\n")
+
+        recommendations.forEachIndexed { index, recommendation ->
+            output.append("${index + 1}. ${recommendation.brawler.name}\n")
+            output.append("Score : ${recommendation.score}/100\n")
+
+            if (recommendation.reasons.isNotEmpty()) {
+                recommendation.reasons.forEach { reason ->
+                    output.append("• $reason\n")
+                }
+            }
+
+            output.append("\n")
+        }
+
+        result.text = output.toString()
+    }
