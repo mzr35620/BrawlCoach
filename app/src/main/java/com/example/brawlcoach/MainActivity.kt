@@ -25,6 +25,7 @@ import java.util.Locale
 class MainActivity : Activity() {
 
     private lateinit var result: TextView
+    private lateinit var diagnosticView: TextView
     private lateinit var loadButton: Button
     private lateinit var captureButton: Button
     private lateinit var statsButton: Button
@@ -58,13 +59,14 @@ class MainActivity : Activity() {
                 BrawlCaptureService.EXTRA_STATUS
             ) ?: "Analyse en cours..."
 
-            selectedMode = intent.getStringExtra(
-                BrawlCaptureService.EXTRA_MODE
-            )?.takeIf { it.isNotBlank() } ?: ""
+            val detection = BrawlModeMapStore.latestDetection
 
-            selectedMap = intent.getStringExtra(
-                BrawlCaptureService.EXTRA_MAP
-            )?.takeIf { it.isNotBlank() } ?: ""
+            if (detection != null) {
+                selectedMode = detection.modeName ?: ""
+                selectedMap = detection.mapName ?: ""
+            }
+
+            renderDetectionJournal()
 
             if (selectedMode.isNotBlank() &&
                 allBrawlers.isNotEmpty()
@@ -208,6 +210,15 @@ class MainActivity : Activity() {
             setPadding(12, 30, 12, 30)
         }
 
+        diagnosticView = TextView(this).apply {
+            text = "JOURNAL DE DÉTECTION\n\nEn attente des premières analyses."
+            textSize = 14f
+            gravity = Gravity.START
+            setTextColor(Color.rgb(134, 239, 172))
+            setPadding(16, 20, 16, 20)
+            setBackgroundColor(Color.rgb(31, 41, 55))
+        }
+
         content.addView(title)
         content.addView(subtitle)
         content.addView(overlayButton)
@@ -215,11 +226,14 @@ class MainActivity : Activity() {
         content.addView(loadButton)
         content.addView(statsButton)
         content.addView(result)
+        content.addView(diagnosticView)
 
         val scrollView = ScrollView(this)
         scrollView.addView(content)
 
         setContentView(scrollView)
+
+        renderDetectionJournal()
     }
 
     override fun onStart() {
@@ -246,6 +260,12 @@ class MainActivity : Activity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+
+        refreshDetectionJournal()
+    }
+
     override fun onStop() {
 
         if (receiverRegistered) {
@@ -254,6 +274,114 @@ class MainActivity : Activity() {
         }
 
         super.onStop()
+    }
+
+    private fun refreshDetectionJournal() {
+
+        val detection = BrawlModeMapStore.latestDetection
+
+        if (detection != null) {
+
+            selectedMode = detection.modeName ?: ""
+            selectedMap = detection.mapName ?: ""
+
+            if (selectedMode.isNotBlank() &&
+                allBrawlers.isNotEmpty()
+            ) {
+                val key = "$selectedMode|$selectedMap"
+
+                if (key != lastRecommendationKey) {
+                    lastRecommendationKey = key
+                    recommendBrawlers()
+                }
+
+                if (selectedMap.isNotBlank()) {
+                    loadMapStats(selectedMap)
+                }
+            }
+        }
+
+        renderDetectionJournal()
+    }
+
+    private fun renderDetectionJournal() {
+
+        if (!::diagnosticView.isInitialized) {
+            return
+        }
+
+        val history = BrawlModeMapStore.getHistory()
+        val latest = BrawlModeMapStore.latestDetection
+
+        diagnosticView.text = buildString {
+
+            append("JOURNAL DE DÉTECTION\n")
+            append("==============================\n\n")
+
+            if (latest == null || history.isEmpty()) {
+
+                append("Aucune détection enregistrée.\n\n")
+                append("Démarre l'analyse pour commencer.")
+
+            } else {
+
+                append("DERNIÈRE DÉTECTION\n\n")
+
+                append(
+                    "Mode : ${
+                        latest.modeName ?: "Non reconnu"
+                    }\n"
+                )
+
+                append(
+                    "Carte : ${
+                        latest.mapName ?: "Non reconnue"
+                    }\n\n"
+                )
+
+                append("TEXTE LU PAR L'OCR\n\n")
+
+                append(
+                    latest.detectedText
+                        .take(1500)
+                        .ifBlank { "Aucun texte OCR détecté." }
+                )
+
+                append("\n\n")
+                append("==============================\n")
+                append("HISTORIQUE DES ANALYSES\n\n")
+
+                history.forEachIndexed { index, detection ->
+
+                    append("Analyse ${index + 1}\n")
+
+                    append(
+                        "Mode : ${
+                            detection.modeName ?: "Non reconnu"
+                        }\n"
+                    )
+
+                    append(
+                        "Carte : ${
+                            detection.mapName ?: "Non reconnue"
+                        }\n"
+                    )
+
+                    append(
+                        "OCR : ${
+                            detection.detectedText
+                                .take(350)
+                                .ifBlank { "Aucun texte" }
+                        }\n"
+                    )
+
+                    append("------------------------------\n")
+                }
+
+                append("\n")
+                append("${history.size} analyse(s) conservée(s).")
+            }
+        }
     }
 
     private fun createCaptureIntent(): Intent? {
@@ -368,6 +496,8 @@ class MainActivity : Activity() {
                             "Modes : ${allModes.size}\n\n" +
                             "Tu peux démarrer l'analyse de Brawl Stars."
                     }
+
+                    renderDetectionJournal()
                 }
 
             } catch (e: Exception) {
@@ -411,7 +541,6 @@ class MainActivity : Activity() {
 
         statsLoadingMap = mapKey
 
-        // Évite de conserver les statistiques de l'ancienne carte.
         BrawlCoachAI.clearMapStats()
         statsLoadedMap = ""
 
@@ -447,7 +576,6 @@ class MainActivity : Activity() {
                         result.text =
                             "Aucune statistique BrawlPro trouvée pour $mapName.\n\n" +
                             "Le classement stratégique reste actif."
-
                     }
                 }
 
@@ -565,73 +693,4 @@ class MainActivity : Activity() {
             return
         }
 
-        val recommendations = BrawlCoachAI.recommend(
-            brawlers = allBrawlers,
-            modeName = selectedMode,
-            mapName = selectedMap,
-            allies = emptyList(),
-            enemies = emptyList(),
-            limit = 3
-        )
-
-        if (recommendations.isEmpty()) {
-            result.text = "Aucune recommandation disponible."
-            return
-        }
-
-        val statsAvailable =
-            selectedMap.isNotBlank() &&
-            statsLoadedMap == normalizeMapSlug(selectedMap)
-
-        result.text = buildString {
-
-            append("🏆 TOP 3 BRAWL COACH\n\n")
-            append("Mode : $selectedMode\n")
-
-            append(
-                "Carte : ${
-                    selectedMap.ifBlank {
-                        "Non reconnue - analyse par mode"
-                    }
-                }\n\n"
-            )
-
-            append(
-                if (statsAvailable) {
-                    "Statistiques BrawlPro + analyse stratégique\n\n"
-                } else {
-                    "Analyse stratégique - statistiques en attente\n\n"
-                }
-            )
-
-            recommendations.forEachIndexed { index, recommendation ->
-
-                append("${index + 1}. ")
-                append(recommendation.brawler.name)
-                append("\n")
-
-                append("Score : ")
-                append(recommendation.score)
-                append("\n")
-
-                recommendation.reasons.forEach { reason ->
-                    append("• $reason\n")
-                }
-
-                append("\n")
-            }
-
-            append("Analyse automatique terminée.\n\n")
-
-            append(
-                if (statsAvailable) {
-                    "Classement combinant les statistiques disponibles " +
-                    "et les critères stratégiques."
-                } else {
-                    "Classement indicatif basé sur les règles " +
-                    "stratégiques intégrées à Brawl Coach."
-                }
-            )
-        }
-    }
-}
+        val recommendations = Br
