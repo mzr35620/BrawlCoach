@@ -19,13 +19,13 @@ object BrawlModeMapAnalyzer {
     private val modeAliases = mapOf(
         "gem grab" to listOf(
             "razzia de gemmes", "razzia de gemme",
-            "razzia gemmes", "razzia", "gem grab", "gemgrab"
+            "razzia gemmes", "gem grab", "gemgrab"
         ),
         "brawl ball" to listOf(
-            "brawlball", "brawl ball", "balle brawl", "football"
+            "brawlball", "brawl ball", "balle brawl"
         ),
         "showdown" to listOf(
-            "survivant", "survivant solo", "survivant duo",
+            "survivant solo", "survivant duo",
             "solo showdown", "duo showdown", "showdown"
         ),
         "knockout" to listOf(
@@ -34,7 +34,7 @@ object BrawlModeMapAnalyzer {
         "bounty" to listOf("prime", "bounty"),
         "heist" to listOf("braquage", "heist"),
         "hot zone" to listOf(
-            "zone reservee", "zone réservée", "hot zone", "hotzone"
+            "zone reservee", "hot zone", "hotzone"
         ),
         "wipeout" to listOf("chasse ouverte", "wipeout"),
         "duels" to listOf("duels", "duel"),
@@ -45,7 +45,7 @@ object BrawlModeMapAnalyzer {
             "volley brawl", "volleybrawl", "volley"
         ),
         "brawl hockey" to listOf(
-            "brawl hockey", "hockey brawl", "brawlhockey", "hockey"
+            "brawl hockey", "hockey brawl", "brawlhockey"
         ),
         "payload" to listOf("cargaison", "payload"),
         "big game" to listOf("big game", "biggame", "gros jeu"),
@@ -63,14 +63,14 @@ object BrawlModeMapAnalyzer {
             "present plunder", "vol de cadeaux"
         ),
         "trophy thieves" to listOf(
-            "trophy thieves", "vol de trophees", "vol de trophées"
+            "trophy thieves", "vol de trophees"
         ),
         "hold the trophy" to listOf(
-            "hold the trophy", "tenir le trophee", "tenir le trophée"
+            "hold the trophy", "tenir le trophee"
         ),
         "last stand" to listOf("last stand", "dernier combat"),
         "trophy escape" to listOf(
-            "trophy escape", "fuite de trophees", "fuite de trophées"
+            "trophy escape", "fuite de trophees"
         )
     )
 
@@ -135,8 +135,6 @@ object BrawlModeMapAnalyzer {
         return 1.0 - levenshtein(a, b).toDouble() / longest
     }
 
-    // Compare le nom recherché avec le texte OCR,
-    // y compris lorsque le nom est réparti sur plusieurs lignes.
     private fun phraseScore(text: String, phrase: String): Double {
         val normalizedText = normalize(text)
         val normalizedPhrase = normalize(phrase)
@@ -243,26 +241,50 @@ object BrawlModeMapAnalyzer {
             .maxOfOrNull { phraseScore(text, it) } ?: 0.0
     }
 
+    // Refuse de choisir au hasard si plusieurs modes
+    // sont présents avec des scores similaires.
     private fun detectMode(
         text: String,
         modes: List<BrawlGameMode>
     ): BrawlGameMode? {
+
         if (text.isBlank() || modes.isEmpty()) return null
 
-        return modes
+        val scoredModes = modes
             .filter { !it.disabled && it.name.isNotBlank() }
-            .map { mode -> mode to modeScore(text, mode) }
-            .filter { it.second > 0.0 }
-            .maxByOrNull { it.second }
-            ?.first
+            .map { mode ->
+                mode to modeScore(text, mode)
+            }
+            .filter { it.second >= 0.78 }
+            .groupBy { normalize(it.first.name) }
+            .mapNotNull { (_, entries) ->
+                entries.maxByOrNull { it.second }
+            }
+            .sortedByDescending { it.second }
+
+        if (scoredModes.isEmpty()) return null
+
+        val best = scoredModes.first()
+
+        if (scoredModes.size > 1) {
+            val second = scoredModes[1]
+
+            // Deux modes presque aussi probables :
+            // l'écran est considéré comme ambigu.
+            if (second.second >= best.second - 0.12) {
+                return null
+            }
+        }
+
+        return best.first
     }
 
-    // La carte est recherchée uniquement dans le mode détecté.
     private fun detectMap(
         text: String,
         maps: List<BrawlMap>,
         modeId: Int
     ): BrawlMap? {
+
         if (modeId <= 0 || text.isBlank()) return null
 
         val compatibleMaps = maps.filter {
@@ -274,8 +296,10 @@ object BrawlModeMapAnalyzer {
         if (compatibleMaps.isEmpty()) return null
 
         return compatibleMaps
-            .map { map -> map to phraseScore(text, map.name) }
-            .filter { it.second > 0.0 }
+            .map { map ->
+                map to phraseScore(text, map.name)
+            }
+            .filter { it.second >= 0.82 }
             .maxByOrNull { it.second }
             ?.first
     }
@@ -284,6 +308,7 @@ object BrawlModeMapAnalyzer {
         bitmap: Bitmap,
         onResult: (Result<BrawlModeMapDetection>) -> Unit
     ) {
+
         if (bitmap.isRecycled) {
             onResult(
                 Result.failure(
@@ -297,6 +322,7 @@ object BrawlModeMapAnalyzer {
 
         recognizer.process(image)
             .addOnSuccessListener { visionText: Text ->
+
                 val rawText = visionText.text
 
                 val modes = BrawlModeMapStore.modes
@@ -308,14 +334,15 @@ object BrawlModeMapAnalyzer {
                     detectMap(rawText, maps, mode.id)
                 }
 
-                val result = BrawlModeMapDetection(
+                val detection = BrawlModeMapDetection(
                     modeName = detectedMode?.name,
                     mapName = detectedMap?.name,
                     detectedText = normalize(rawText)
                 )
 
-                BrawlModeMapStore.updateDetection(result)
-                onResult(Result.success(result))
+                BrawlModeMapStore.updateDetection(detection)
+
+                onResult(Result.success(detection))
             }
             .addOnFailureListener { error ->
                 onResult(Result.failure(error))
