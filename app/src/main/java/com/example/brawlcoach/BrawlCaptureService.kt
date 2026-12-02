@@ -74,7 +74,6 @@ class BrawlCaptureService : Service() {
         val intent = Intent(ACTION_STATUS).apply {
             setPackage(packageName)
             putExtra(EXTRA_STATUS, message)
-
             putExtra(EXTRA_MODE, mode ?: "")
             putExtra(EXTRA_MAP, map ?: "")
             putExtra(EXTRA_DETECTED_TEXT, detectedText ?: "")
@@ -101,7 +100,6 @@ class BrawlCaptureService : Service() {
     }
 
     private fun finishAnalysis(bitmap: Bitmap?) {
-
         if (bitmap != null && !bitmap.isRecycled) {
             bitmap.recycle()
         }
@@ -288,6 +286,10 @@ class BrawlCaptureService : Service() {
             stopSelf()
         }
     }
+    
+    // CORRECTION : réception directe de BrawlModeMapDetection.
+    // L'ancienne version utilisait result.fold(), ce qui provoquait
+    // les erreurs de compilation.
 
     private fun analyzeFrame(bitmap: Bitmap) {
 
@@ -300,49 +302,33 @@ class BrawlCaptureService : Service() {
                         return@execute
                     }
 
-                    BrawlModeMapAnalyzer.analyze(bitmap) { result ->
+                    BrawlModeMapAnalyzer.analyze(bitmap) { detection ->
 
                         try {
                             if (captureActive) {
 
-                                result.fold(
+                                val mode = detection.modeName
+                                val map = detection.mapName
 
-                                    onSuccess = { detection ->
+                                val message = when {
+                                    mode != null && map != null ->
+                                        "Mode : $mode | Carte : $map"
 
-                                        BrawlModeMapStore.updateDetection(
-                                            detection
-                                        )
+                                    mode != null ->
+                                        "Mode détecté : $mode | Carte non reconnue"
 
-                                        val mode = detection.modeName
-                                        val map = detection.mapName
+                                    map != null ->
+                                        "Carte détectée : $map | Mode non reconnu"
 
-                                        val message = when {
-                                            mode != null && map != null ->
-                                                "Mode : $mode | Carte : $map"
+                                    else ->
+                                        "Analyse effectuée. Mode et carte non reconnus."
+                                }
 
-                                            mode != null ->
-                                                "Mode détecté : $mode | Carte non reconnue"
-
-                                            map != null ->
-                                                "Carte détectée : $map | Mode non reconnu"
-
-                                            else ->
-                                                "Analyse effectuée. Mode et carte non reconnus."
-                                        }
-
-                                        sendStatus(
-                                            message = message,
-                                            mode = mode,
-                                            map = map,
-                                            detectedText = detection.detectedText
-                                        )
-                                    },
-
-                                    onFailure = {
-                                        sendStatus(
-                                            "Erreur pendant la détection."
-                                        )
-                                    }
+                                sendStatus(
+                                    message = message,
+                                    mode = mode,
+                                    map = map,
+                                    detectedText = detection.detectedText
                                 )
                             }
 
@@ -357,7 +343,7 @@ class BrawlCaptureService : Service() {
 
                     if (captureActive) {
                         sendStatus(
-                            "Erreur pendant l'analyse de l'écran."
+                            "Erreur pendant l'analyse de l'écran : ${e.message}"
                         )
                     }
                 }
