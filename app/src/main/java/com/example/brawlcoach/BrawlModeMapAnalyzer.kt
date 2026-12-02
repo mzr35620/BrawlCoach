@@ -1,4 +1,3 @@
-
 package com.example.brawlcoach
 
 import android.graphics.Bitmap
@@ -239,41 +238,66 @@ object BrawlModeMapAnalyzer {
         return candidates
             .filter { it.isNotBlank() }
             .maxOfOrNull { phraseScore(text, it) } ?: 0.0
-    }
-
-    // Refuse de choisir au hasard si plusieurs modes
-    // sont présents avec des scores similaires.
-    private fun detectMode(
-        text: String,
-        modes: List<BrawlGameMode>
+    }    private fun detectModeFromMap(
+        text: String
     ): BrawlGameMode? {
 
-        if (text.isBlank() || modes.isEmpty()) return null
+        val modes = BrawlModeMapStore.modes
+            .filter { !it.disabled }
 
-        val scoredModes = modes
-            .filter { !it.disabled && it.name.isNotBlank() }
-            .map { mode ->
-                mode to modeScore(text, mode)
+        val maps = BrawlModeMapStore.maps
+            .filter { !it.disabled }
+
+        var bestMode: BrawlGameMode? = null
+        var bestScore = 0.0
+
+        for (map in maps) {
+            val score = phraseScore(text, map.name)
+
+            if (score < 0.82) continue
+
+            val associatedMode = modes.firstOrNull {
+                it.id == map.gameModeId
+            } ?: continue
+
+            if (score > bestScore) {
+                bestScore = score
+                bestMode = associatedMode
             }
-            .filter { it.second >= 0.78 }
-            .groupBy { normalize(it.first.name) }
-            .mapNotNull { (_, entries) ->
-                entries.maxByOrNull { it.second }
-            }
-            .sortedByDescending { it.second }
+        }
 
-        if (scoredModes.isEmpty()) return null
+        return bestMode
+    }
 
-        val best = scoredModes.first()
+    private fun detectMode(text: String): BrawlGameMode? {
 
-        if (scoredModes.size > 1) {
-            val second = scoredModes[1]
+        val modes = BrawlModeMapStore.modes
+            .filter { !it.disabled }
 
-            // Deux modes presque aussi probables :
-            // l'écran est considéré comme ambigu.
-            if (second.second >= best.second - 0.12) {
-                return null
-            }
+        if (modes.isEmpty()) return null
+
+        // Priorité au mode associé à une carte reconnue.
+        val modeFromMap = detectModeFromMap(text)
+
+        if (modeFromMap != null) {
+            return modeFromMap
+        }
+
+        val scoredModes = modes.map { mode ->
+            mode to modeScore(text, mode)
+        }.sortedByDescending { it.second }
+
+        val best = scoredModes.firstOrNull() ?: return null
+        val secondScore = scoredModes.getOrNull(1)?.second ?: 0.0
+
+        if (best.second < 0.78) return null
+
+        // Refuse de choisir si plusieurs modes sont aussi probables.
+        if (
+            secondScore > 0.0 &&
+            best.second - secondScore < 0.12
+        ) {
+            return null
         }
 
         return best.first
@@ -281,21 +305,20 @@ object BrawlModeMapAnalyzer {
 
     private fun detectMap(
         text: String,
-        maps: List<BrawlMap>,
-        modeId: Int
+        mode: BrawlGameMode?
     ): BrawlMap? {
 
-        if (modeId <= 0 || text.isBlank()) return null
+        if (mode == null) return null
 
-        val compatibleMaps = maps.filter {
-            it.gameModeId == modeId &&
-                it.name.isNotBlank() &&
-                !it.disabled
-        }
+        val maps = BrawlModeMapStore.maps
+            .filter {
+                !it.disabled &&
+                    it.gameModeId == mode.id
+            }
 
-        if (compatibleMaps.isEmpty()) return null
+        if (maps.isEmpty()) return null
 
-        return compatibleMaps
+        return maps
             .map { map ->
                 map to phraseScore(text, map.name)
             }
@@ -306,50 +329,42 @@ object BrawlModeMapAnalyzer {
 
     fun analyze(
         bitmap: Bitmap,
-        onResult: (Result<BrawlModeMapDetection>) -> Unit
+        onResult: (BrawlModeMapDetection) -> Unit
     ) {
-
-        if (bitmap.isRecycled) {
-            onResult(
-                Result.failure(
-                    IllegalArgumentException("Image indisponible.")
-                )
-            )
-            return
-        }
 
         val image = InputImage.fromBitmap(bitmap, 0)
 
         recognizer.process(image)
-            .addOnSuccessListener { visionText: Text ->
+            .addOnSuccessListener { visionText ->
 
-                val rawText = visionText.text
+                val detectedText = visionText.text
 
-                val modes = BrawlModeMapStore.modes
-                val maps = BrawlModeMapStore.maps
-
-                val detectedMode = detectMode(rawText, modes)
-
-                val detectedMap = detectedMode?.let { mode ->
-                    detectMap(rawText, maps, mode.id)
-                }
+                val mode = detectMode(detectedText)
+                val map = detectMap(detectedText, mode)
 
                 val detection = BrawlModeMapDetection(
-                    modeName = detectedMode?.name,
-                    mapName = detectedMap?.name,
-                    detectedText = normalize(rawText)
+                    modeName = mode?.name,
+                    mapName = map?.name,
+                    detectedText = detectedText
                 )
 
                 BrawlModeMapStore.updateDetection(detection)
 
-                onResult(Result.success(detection))
+                onResult(detection)
             }
-            .addOnFailureListener { error ->
-                onResult(Result.failure(error))
-            }
-    }
+            .addOnFailureListener {
 
-    fun close() {
-        recognizer.close()
+                val detection = BrawlModeMapDetection(
+                    modeName = null,
+                    mapName = null,
+                    detectedText = "Erreur OCR : ${
+                        it.message ?: "erreur inconnue"
+                    }"
+                )
+
+                BrawlModeMapStore.updateDetection(detection)
+
+                onResult(detection)
+            }
     }
 }
