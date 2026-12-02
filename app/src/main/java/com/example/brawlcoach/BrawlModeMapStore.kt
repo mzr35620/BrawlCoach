@@ -1,3 +1,4 @@
+
 package com.example.brawlcoach
 
 data class BrawlModeMapDetection(
@@ -16,6 +17,15 @@ object BrawlModeMapStore {
 
     @Volatile
     var latestDetection: BrawlModeMapDetection? = null
+        private set
+
+    @Volatile
+    var detectionHistory: List<BrawlModeMapDetection> = emptyList()
+        private set
+
+    private val historyLock = Any()
+
+    private const val MAX_HISTORY = 10
 
     fun setReferences(
         newModes: List<BrawlGameMode>,
@@ -28,10 +38,26 @@ object BrawlModeMapStore {
     fun updateDetection(
         detection: BrawlModeMapDetection
     ) {
-        latestDetection = detection
+        synchronized(historyLock) {
+
+            latestDetection = detection
+
+            detectionHistory = (
+                listOf(detection) + detectionHistory
+            ).take(MAX_HISTORY)
+        }
+    }
+
+    fun getHistory(): List<BrawlModeMapDetection> {
+        synchronized(historyLock) {
+            return detectionHistory.toList()
+        }
     }
 
     fun clearDetection() {
-        latestDetection = null
+        synchronized(historyLock) {
+            latestDetection = null
+            detectionHistory = emptyList()
+        }
     }
 }
