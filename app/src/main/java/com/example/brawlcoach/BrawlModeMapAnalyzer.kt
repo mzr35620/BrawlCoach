@@ -1,9 +1,9 @@
+
 package com.example.brawlcoach
 
 import android.graphics.Bitmap
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
-import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import java.text.Normalizer
 import java.util.Locale
@@ -70,6 +70,15 @@ object BrawlModeMapAnalyzer {
         "last stand" to listOf("last stand", "dernier combat"),
         "trophy escape" to listOf(
             "trophy escape", "fuite de trophees"
+        )
+    )
+
+    // Correspondances entre les noms français et anglais des cartes.
+    private val mapAliases = mapOf(
+        "dungeon train" to listOf(
+            "train donjon",
+            "train du donjon",
+            "dungeon train"
         )
     )
 
@@ -197,22 +206,21 @@ object BrawlModeMapAnalyzer {
             mode.name,
             mode.scHash,
             mode.tid
-        )
+        ).filter { it.isNotBlank() }
 
         val result = mutableListOf<String>()
 
         for ((canonical, aliases) in modeAliases) {
-            val canonicalCompact = compact(canonical)
+            val knownNames = listOf(canonical) + aliases
 
             val matches = candidates.any { candidate ->
-                val candidateCompact = compact(candidate)
-
-                candidateCompact == canonicalCompact ||
-                    candidateCompact.contains(canonicalCompact) ||
+                knownNames.any { known ->
+                    compact(candidate) == compact(known) ||
                     (
-                        canonicalCompact.contains(candidateCompact) &&
-                            candidateCompact.length >= 5
+                        compact(candidate).length >= 5 &&
+                        compact(known).contains(compact(candidate))
                     )
+                }
             }
 
             if (matches) {
@@ -221,68 +229,119 @@ object BrawlModeMapAnalyzer {
             }
         }
 
-        return result
+        return result.distinct()
     }
 
     private fun modeScore(
         text: String,
         mode: BrawlGameMode
     ): Double {
-        val candidates = mutableListOf<String>()
+        val candidates = mutableListOf(
+            mode.name,
+            mode.scHash,
+            mode.tid
+        )
 
-        candidates.add(mode.name)
-        candidates.add(mode.scHash)
-        candidates.add(mode.tid)
         candidates.addAll(aliasesFor(mode))
 
         return candidates
             .filter { it.isNotBlank() }
             .maxOfOrNull { phraseScore(text, it) } ?: 0.0
-    }    private fun detectModeFromMap(
+    }
+
+    private fun mapScore(
+        text: String,
+        map: BrawlMap
+    ): Double {
+        var best = phraseScore(text, map.name)
+
+        val aliases = mapAliases.entries.firstOrNull {
+            val name = compact(map.name)
+            val canonical = compact(it.key)
+
+            name == canonical ||
+            name.contains(canonical) ||
+            canonical.contains(name)
+        }?.value ?: emptyList()
+
+        for (alias in aliases) {
+            best = max(best, phraseScore(text, alias))
+        }
+
+        return best
+    }
+
+    private fun associatedMode(
+        map: BrawlMap,
+        modes: List<BrawlGameMode>
+    ): BrawlGameMode? {
+
+        // Première méthode : identifiant BrawlAPI.
+        modes.firstOrNull {
+            it.id == map.gameModeId
+        }?.let { return it }
+
+        // Deuxième méthode : nom du mode fourni avec la carte.
+        if (map.gameMode.isNotBlank()) {
+            val match = modes
+                .map { mode ->
+                    val candidates = listOf(
+                        mode.name,
+                        mode.scHash,
+                        mode.tid
+                    ).filter { it.isNotBlank() }
+
+                    val score = candidates.maxOfOrNull {
+                        similarity(map.gameMode, it)
+                    } ?: 0.0
+
+                    mode to score
+                }
+                .maxByOrNull { it.second }
+
+            if (match != null && match.second >= 0.65) {
+                return match.first
+            }
+        }
+
+        return null
+    }
+
+    private fun detectMapFromText(text: String): BrawlMap? {
+        val maps = BrawlModeMapStore.maps
+            .filter { !it.disabled }
+
+        return maps
+            .map { map -> map to mapScore(text, map) }
+            .filter { it.second >= 0.78 }
+            .maxByOrNull { it.second }
+            ?.first
+    }
+
+    private fun detectModeFromMap(
         text: String
     ): BrawlGameMode? {
 
         val modes = BrawlModeMapStore.modes
             .filter { !it.disabled }
 
-        val maps = BrawlModeMapStore.maps
-            .filter { !it.disabled }
+        val map = detectMapFromText(text) ?: return null
 
-        var bestMode: BrawlGameMode? = null
-        var bestScore = 0.0
-
-        for (map in maps) {
-            val score = phraseScore(text, map.name)
-
-            if (score < 0.82) continue
-
-            val associatedMode = modes.firstOrNull {
-                it.id == map.gameModeId
-            } ?: continue
-
-            if (score > bestScore) {
-                bestScore = score
-                bestMode = associatedMode
-            }
-        }
-
-        return bestMode
+        return associatedMode(map, modes)
     }
 
     private fun detectMode(text: String): BrawlGameMode? {
-
         val modes = BrawlModeMapStore.modes
             .filter { !it.disabled }
 
         if (modes.isEmpty()) return null
 
-        // Priorité au mode associé à une carte reconnue.
-        val modeFromMap = detectModeFromMap(text)
-
-        if (modeFromMap != null) {
-            return modeFromMap
+        // La carte reconnue permet de retrouver son mode.
+        detectModeFromMap(text)?.let {
+            return it
         }
 
+        // Sinon, reconnaissance directe du nom du mode.
         val scoredModes = modes.map { mode ->
             mode to modeScore(text, mode)
         }.sortedByDescending { it.second }
@@ -292,7 +351,6 @@ object BrawlModeMapAnalyzer {
 
         if (best.second < 0.78) return null
 
-        // Refuse de choisir si plusieurs modes sont aussi probables.
         if (
             secondScore > 0.0 &&
             best.second - secondScore < 0.12
@@ -308,21 +366,23 @@ object BrawlModeMapAnalyzer {
         mode: BrawlGameMode?
     ): BrawlMap? {
 
-        if (mode == null) return null
-
         val maps = BrawlModeMapStore.maps
-            .filter {
-                !it.disabled &&
-                    it.gameModeId == mode.id
-            }
+            .filter { !it.disabled }
 
         if (maps.isEmpty()) return null
 
-        return maps
-            .map { map ->
-                map to phraseScore(text, map.name)
+        val candidates = if (mode != null) {
+            maps.filter {
+                it.gameModeId == mode.id ||
+                associatedMode(it, listOf(mode)) != null
             }
-            .filter { it.second >= 0.82 }
+        } else {
+            maps
+        }
+
+        return candidates
+            .map { map -> map to mapScore(text, map) }
+            .filter { it.second >= 0.78 }
             .maxByOrNull { it.second }
             ?.first
     }
@@ -339,8 +399,19 @@ object BrawlModeMapAnalyzer {
 
                 val detectedText = visionText.text
 
+                val mapFound = detectMapFromText(detectedText)
                 val mode = detectMode(detectedText)
+                    ?: mapFound?.let {
+                        associatedMode(
+                            it,
+                            BrawlModeMapStore.modes.filter { m ->
+                                !m.disabled
+                            }
+                        )
+                    }
+
                 val map = detectMap(detectedText, mode)
+                    ?: mapFound
 
                 val detection = BrawlModeMapDetection(
                     modeName = mode?.name,
@@ -349,21 +420,19 @@ object BrawlModeMapAnalyzer {
                 )
 
                 BrawlModeMapStore.updateDetection(detection)
-
                 onResult(detection)
             }
-            .addOnFailureListener {
+            .addOnFailureListener { error ->
 
                 val detection = BrawlModeMapDetection(
                     modeName = null,
                     mapName = null,
                     detectedText = "Erreur OCR : ${
-                        it.message ?: "erreur inconnue"
+                        error.message ?: "erreur inconnue"
                     }"
                 )
 
                 BrawlModeMapStore.updateDetection(detection)
-
                 onResult(detection)
             }
     }
