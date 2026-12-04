@@ -1,6 +1,7 @@
 
 package com.example.brawlcoach
 
+import android.content.Context
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -45,7 +46,19 @@ object BrawlApi {
 
     private const val BASE_URL = "https://api.brawlapi.com"
 
-    private fun download(path: String): JSONObject {
+    private const val CACHE_FILE = "brawl_api_cache"
+    private const val MAPS_KEY = "maps_json"
+    private const val MAPS_TIME_KEY = "maps_time"
+
+    private const val CACHE_DURATION = 6 * 60 * 60 * 1000L
+
+    @Volatile
+    private var memoryMaps: List<BrawlMap> = emptyList()
+
+    @Volatile
+    private var memoryMapsTime = 0L
+
+    private fun downloadText(path: String): String {
 
         val connection = URL("$BASE_URL$path")
             .openConnection() as HttpURLConnection
@@ -57,20 +70,52 @@ object BrawlApi {
             connection.setRequestProperty("Accept", "application/json")
 
             if (connection.responseCode != 200) {
-                throw Exception(
-                    "Erreur API : ${connection.responseCode}"
-                )
+                throw Exception("Erreur API : ${connection.responseCode}")
             }
 
-            val result = connection.inputStream
+            return connection.inputStream
                 .bufferedReader()
                 .use { it.readText() }
-
-            return JSONObject(result)
 
         } finally {
             connection.disconnect()
         }
+    }
+
+    private fun download(path: String): JSONObject {
+        return JSONObject(downloadText(path))
+    }
+
+    private fun parseMaps(jsonText: String): List<BrawlMap> {
+
+        val array = JSONObject(jsonText)
+            .optJSONArray("list")
+            ?: return emptyList()
+
+        return (0 until array.length()).mapNotNull { index ->
+
+            val item = array.optJSONObject(index)
+                ?: return@mapNotNull null
+
+            val mode = item.optJSONObject("gameMode")
+
+            val id = item.optInt("id")
+            val name = item.optString("name", "")
+
+            if (id == 0 || name.isBlank()) {
+                return@mapNotNull null
+            }
+
+            BrawlMap(
+                id = id,
+                name = name,
+                imageUrl = item.optString("imageUrl", ""),
+                gameMode = mode?.optString("name", "") ?: "",
+                disabled = item.optBoolean("disabled", false),
+                gameModeId = mode?.optInt("id", 0) ?: 0,
+                hash = item.optString("hash", "")
+            )
+        }.distinctBy { it.id }
     }
 
     private fun readAbilities(
@@ -129,28 +174,100 @@ object BrawlApi {
         }
     }
 
+    // Récupération des cartes avec cache local permanent.
+    // Les données sont actualisées automatiquement après 6 heures.
+
+    @Synchronized
+    fun getMaps(context: Context): List<BrawlMap> {
+
+        val preferences = context.applicationContext
+            .getSharedPreferences(CACHE_FILE, Context.MODE_PRIVATE)
+
+        val savedJson = preferences.getString(MAPS_KEY, null)
+        val savedTime = preferences.getLong(MAPS_TIME_KEY, 0L)
+
+        val now = System.currentTimeMillis()
+
+        val cachedMaps = if (!savedJson.isNullOrBlank()) {
+            try {
+                parseMaps(savedJson)
+            } catch (_: Exception) {
+                emptyList()
+            }
+        } else {
+            emptyList()
+        }
+
+        // Utilisation du cache si les données sont encore récentes.
+        if (cachedMaps.isNotEmpty() &&
+            now - savedTime < CACHE_DURATION
+        ) {
+            memoryMaps = cachedMaps
+            memoryMapsTime = savedTime
+            return cachedMaps
+        }
+
+        // Actualisation depuis BrawlAPI.
+        return try {
+
+            val jsonText = downloadText("/v1/maps")
+            val newMaps = parseMaps(jsonText)
+
+            if (newMaps.isEmpty()) {
+                throw Exception("Aucune carte reçue")
+            }
+
+            preferences.edit()
+                .putString(MAPS_KEY, jsonText)
+                .putLong(MAPS_TIME_KEY, now)
+                .apply()
+
+            memoryMaps = newMaps
+            memoryMapsTime = now
+
+            newMaps
+
+        } catch (error: Exception) {
+
+            // Si Internet échoue, on garde les anciennes cartes.
+            if (cachedMaps.isNotEmpty()) {
+                cachedMaps
+            } else {
+                memoryMaps
+            }
+        }
+    }
+
+    // Compatibilité avec les anciens appels getMaps().
+    // Cache en mémoire pour ne pas casser le code existant.
+
+    @Synchronized
     fun getMaps(): List<BrawlMap> {
 
-        val array = download("/v1/maps")
-            .optJSONArray("list")
-            ?: return emptyList()
+        val now = System.currentTimeMillis()
 
-        return (0 until array.length()).mapNotNull { index ->
+        if (memoryMaps.isNotEmpty() &&
+            now - memoryMapsTime < CACHE_DURATION
+        ) {
+            return memoryMaps
+        }
 
-            val item = array.optJSONObject(index)
-                ?: return@mapNotNull null
+        return try {
 
-            val mode = item.optJSONObject("gameMode")
+            val jsonText = downloadText("/v1/maps")
+            val newMaps = parseMaps(jsonText)
 
-            BrawlMap(
-                id = item.optInt("id"),
-                name = item.optString("name"),
-                imageUrl = item.optString("imageUrl"),
-                gameMode = mode?.optString("name") ?: "",
-                disabled = item.optBoolean("disabled"),
-                gameModeId = mode?.optInt("id") ?: 0,
-                hash = item.optString("hash")
-            )
+            if (newMaps.isEmpty()) {
+                throw Exception("Aucune carte reçue")
+            }
+
+            memoryMaps = newMaps
+            memoryMapsTime = now
+
+            newMaps
+
+        } catch (error: Exception) {
+            memoryMaps
         }
     }
 
@@ -174,5 +291,22 @@ object BrawlApi {
                 tid = item.optString("TID")
             )
         }
+    }
+
+    // Permet de forcer une actualisation des cartes.
+
+    @Synchronized
+    fun refreshMaps(context: Context): List<BrawlMap> {
+
+        val preferences = context.applicationContext
+            .getSharedPreferences(CACHE_FILE, Context.MODE_PRIVATE)
+
+        preferences.edit()
+            .putLong(MAPS_TIME_KEY, 0L)
+            .apply()
+
+        memoryMapsTime = 0L
+
+        return getMaps(context)
     }
 }
