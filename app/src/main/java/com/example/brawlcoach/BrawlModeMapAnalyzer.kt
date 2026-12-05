@@ -75,6 +75,11 @@ object BrawlModeMapAnalyzer {
 
     // Correspondance des noms de cartes français / anglais.
     private val mapAliases = mapOf(
+        "gem fort" to listOf(
+            "gem fort",
+            "fort de gemmes",
+            "fort des gemmes"
+        ),
         "dungeon train" to listOf(
             "train donjon",
             "dungeon train"
@@ -101,7 +106,6 @@ object BrawlModeMapAnalyzer {
         return normalize(value).replace(" ", "")
     }
 
-    // Recherche les alias correspondant au nom API de la carte.
     private fun mapScore(
         text: String,
         map: BrawlMap
