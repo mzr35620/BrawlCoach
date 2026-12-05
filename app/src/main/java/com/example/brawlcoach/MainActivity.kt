@@ -464,7 +464,7 @@ class MainActivity : Activity() {
             try {
 
                 val brawlers = BrawlApi.getBrawlers()
-                val maps = BrawlApi.getMaps()
+                val maps = BrawlApi.getMaps(this@MainActivity)
                 val modes = BrawlApi.getGameModes()
 
                 runOnUiThread {
