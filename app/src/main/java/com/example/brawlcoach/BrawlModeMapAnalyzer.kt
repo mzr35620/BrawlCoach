@@ -105,9 +105,6 @@ object BrawlModeMapAnalyzer {
         return normalize(value).replace(" ", "")
     }
 
-    // NOUVEAU : repère l'écran d'accueil pour éviter
-    // les fausses détections de mode comme BRAQUAGE.
-
     private fun isHomeScreen(text: String): Boolean {
 
         val normalizedText = " ${normalize(text)} "
@@ -297,6 +294,7 @@ object BrawlModeMapAnalyzer {
         return if (best >= threshold) best else 0.0
     }
 
+    // Correspondance améliorée des alias français et anglais.
     private fun aliasesFor(
         mode: BrawlGameMode
     ): List<String> {
@@ -305,24 +303,26 @@ object BrawlModeMapAnalyzer {
             mode.name,
             mode.scHash,
             mode.tid
-        )
+        ).filter { it.isNotBlank() }
 
         val result = mutableListOf<String>()
 
         for ((canonical, aliases) in modeAliases) {
 
-            val canonicalCompact = compact(canonical)
+            val knownNames = listOf(canonical) + aliases
 
             val matches = candidates.any { candidate ->
 
-                val candidateCompact = compact(candidate)
+                knownNames.any { knownName ->
 
-                candidateCompact == canonicalCompact ||
-                    candidateCompact.contains(canonicalCompact) ||
-                    (
-                        canonicalCompact.contains(candidateCompact) &&
-                            candidateCompact.length >= 5
-                    )
+                    compact(candidate) == compact(knownName) ||
+                        (
+                            compact(candidate).length >= 5 &&
+                            compact(candidate).contains(
+                                compact(knownName)
+                            )
+                        )
+                }
             }
 
             if (matches) {
@@ -331,7 +331,7 @@ object BrawlModeMapAnalyzer {
             }
         }
 
-        return result
+        return result.distinct()
     }
 
     private fun modeScore(
@@ -479,7 +479,7 @@ object BrawlModeMapAnalyzer {
 
                 val detectedText = visionText.text
 
-                // NOUVEAU : ignore l'écran d'accueil.
+                // Ignore l'écran d'accueil.
                 if (isHomeScreen(detectedText)) {
 
                     val detection = BrawlModeMapDetection(
