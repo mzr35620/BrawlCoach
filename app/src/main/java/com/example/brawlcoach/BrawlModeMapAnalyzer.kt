@@ -73,7 +73,6 @@ object BrawlModeMapAnalyzer {
         )
     )
 
-    // Correspondance des noms de cartes français / anglais.
     private val mapAliases = mapOf(
         "gem fort" to listOf(
             "gem fort",
@@ -104,6 +103,33 @@ object BrawlModeMapAnalyzer {
 
     private fun compact(value: String): String {
         return normalize(value).replace(" ", "")
+    }
+
+    // NOUVEAU : repère l'écran d'accueil pour éviter
+    // les fausses détections de mode comme BRAQUAGE.
+
+    private fun isHomeScreen(text: String): Boolean {
+
+        val normalizedText = " ${normalize(text)} "
+
+        val homeMarkers = listOf(
+            "brawlers",
+            "magasin",
+            "amis",
+            "club",
+            "quetes",
+            "buffies",
+            "brawledays",
+            "infos",
+            "nouve",
+            "jouer"
+        )
+
+        val detectedMarkers = homeMarkers.count { marker ->
+            normalizedText.contains(" $marker ")
+        }
+
+        return detectedMarkers >= 3
     }
 
     private fun mapScore(
@@ -452,6 +478,21 @@ object BrawlModeMapAnalyzer {
             .addOnSuccessListener { visionText ->
 
                 val detectedText = visionText.text
+
+                // NOUVEAU : ignore l'écran d'accueil.
+                if (isHomeScreen(detectedText)) {
+
+                    val detection = BrawlModeMapDetection(
+                        modeName = null,
+                        mapName = null,
+                        detectedText = detectedText
+                    )
+
+                    BrawlModeMapStore.updateDetection(detection)
+                    onResult(detection)
+
+                    return@addOnSuccessListener
+                }
 
                 val detectedMode = detectMode(detectedText)
 
