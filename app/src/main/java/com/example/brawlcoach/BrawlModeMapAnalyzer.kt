@@ -17,59 +17,107 @@ object BrawlModeMapAnalyzer {
 
     private val modeAliases = mapOf(
         "gem grab" to listOf(
-            "razzia de gemmes", "razzia de gemme",
-            "razzia gemmes", "gem grab", "gemgrab"
+            "razzia de gemmes",
+            "razzia de gemme",
+            "razzia gemmes",
+            "gem grab",
+            "gemgrab"
         ),
         "brawl ball" to listOf(
-            "brawlball", "brawl ball", "balle brawl"
+            "brawlball",
+            "brawl ball",
+            "balle brawl"
         ),
         "showdown" to listOf(
-            "survivant solo", "survivant duo",
-            "solo showdown", "duo showdown", "showdown"
+            "survivant solo",
+            "survivant duo",
+            "solo showdown",
+            "duo showdown",
+            "showdown"
         ),
         "knockout" to listOf(
-            "hors jeu", "hors-jeu", "knockout"
+            "hors jeu",
+            "hors-jeu",
+            "knockout"
         ),
         "bounty" to listOf("prime", "bounty"),
         "heist" to listOf("braquage", "heist"),
         "hot zone" to listOf(
-            "zone reservee", "hot zone", "hotzone"
+            "zone reservee",
+            "hot zone",
+            "hotzone"
         ),
-        "wipeout" to listOf("chasse ouverte", "wipeout"),
+        "wipeout" to listOf(
+            "chasse ouverte",
+            "wipeout"
+        ),
         "duels" to listOf("duels", "duel"),
         "basket brawl" to listOf(
-            "basket brawl", "basketbrawl", "basket"
+            "basket brawl",
+            "basketbrawl",
+            "basket"
         ),
         "volley brawl" to listOf(
-            "volley brawl", "volleybrawl", "volley"
+            "volley brawl",
+            "volleybrawl",
+            "volley"
         ),
         "brawl hockey" to listOf(
-            "brawl hockey", "hockey brawl", "brawlhockey"
+            "brawl hockey",
+            "hockey brawl",
+            "brawlhockey"
         ),
-        "payload" to listOf("cargaison", "payload"),
-        "big game" to listOf("big game", "biggame", "gros jeu"),
+        "payload" to listOf(
+            "cargaison",
+            "payload"
+        ),
+        "big game" to listOf(
+            "big game",
+            "biggame",
+            "gros jeu"
+        ),
         "boss fight" to listOf(
-            "boss fight", "combat de boss", "bossfight"
+            "boss fight",
+            "combat de boss",
+            "bossfight"
         ),
         "robo rumble" to listOf(
-            "robo rumble", "robots a gogo", "roborumble"
+            "robo rumble",
+            "robots a gogo",
+            "roborumble"
         ),
         "siege" to listOf("siege", "siège"),
-        "takedown" to listOf("takedown", "demolition"),
-        "lone star" to listOf("lone star", "etoile solitaire"),
-        "hunters" to listOf("hunters", "chasseurs"),
+        "takedown" to listOf(
+            "takedown",
+            "demolition"
+        ),
+        "lone star" to listOf(
+            "lone star",
+            "etoile solitaire"
+        ),
+        "hunters" to listOf(
+            "hunters",
+            "chasseurs"
+        ),
         "present plunder" to listOf(
-            "present plunder", "vol de cadeaux"
+            "present plunder",
+            "vol de cadeaux"
         ),
         "trophy thieves" to listOf(
-            "trophy thieves", "vol de trophees"
+            "trophy thieves",
+            "vol de trophees"
         ),
         "hold the trophy" to listOf(
-            "hold the trophy", "tenir le trophee"
+            "hold the trophy",
+            "tenir le trophee"
         ),
-        "last stand" to listOf("last stand", "dernier combat"),
+        "last stand" to listOf(
+            "last stand",
+            "dernier combat"
+        ),
         "trophy escape" to listOf(
-            "trophy escape", "fuite de trophees"
+            "trophy escape",
+            "fuite de trophees"
         )
     )
 
@@ -86,6 +134,7 @@ object BrawlModeMapAnalyzer {
     )
 
     private fun normalize(value: String): String {
+
         val separated = value.replace(
             Regex("([a-z])([A-Z])"),
             "$1 $2"
@@ -143,7 +192,10 @@ object BrawlModeMapAnalyzer {
 
             val knownNames = listOf(canonical) + aliases
 
-            val matches = listOf(map.name, map.hash)
+            val matches = listOf(
+                map.name,
+                map.hash
+            )
                 .filter { it.isNotBlank() }
                 .any { apiName ->
                     knownNames.any { knownName ->
@@ -294,7 +346,6 @@ object BrawlModeMapAnalyzer {
         return if (best >= threshold) best else 0.0
     }
 
-    // Correspondance améliorée des alias français et anglais.
     private fun aliasesFor(
         mode: BrawlGameMode
     ): List<String> {
@@ -467,6 +518,8 @@ object BrawlModeMapAnalyzer {
         )
     }
 
+    // Nouvelle analyse : le mode et la carte sont recherchés
+    // avant le filtrage de l'écran d'accueil.
     fun analyze(
         bitmap: Bitmap,
         onResult: (BrawlModeMapDetection) -> Unit
@@ -479,8 +532,21 @@ object BrawlModeMapAnalyzer {
 
                 val detectedText = visionText.text
 
-                // Ignore l'écran d'accueil.
-                if (isHomeScreen(detectedText)) {
+                // 1. Rechercher d'abord le mode.
+                val detectedMode = detectMode(detectedText)
+
+                // 2. Rechercher ensuite la carte.
+                val detectedMap = detectMap(
+                    detectedText,
+                    detectedMode
+                )
+
+                // 3. Ignorer l'accueil seulement si
+                // aucun mode n'a été reconnu.
+                if (
+                    detectedMode == null &&
+                    isHomeScreen(detectedText)
+                ) {
 
                     val detection = BrawlModeMapDetection(
                         modeName = null,
@@ -494,13 +560,6 @@ object BrawlModeMapAnalyzer {
                     return@addOnSuccessListener
                 }
 
-                val detectedMode = detectMode(detectedText)
-
-                val detectedMap = detectMap(
-                    detectedText,
-                    detectedMode
-                )
-
                 val previous =
                     BrawlModeMapStore.latestDetection
 
@@ -509,14 +568,12 @@ object BrawlModeMapAnalyzer {
 
                         val previousMap =
                             previous?.mapName?.takeIf {
-                                previous.modeName ==
-                                    detectedMode.name
+                                previous.modeName == detectedMode.name
                             }
 
                         BrawlModeMapDetection(
                             modeName = detectedMode.name,
-                            mapName = detectedMap?.name
-                                ?: previousMap,
+                            mapName = detectedMap?.name ?: previousMap,
                             detectedText = detectedText
                         )
 
@@ -530,10 +587,7 @@ object BrawlModeMapAnalyzer {
                             )
                     }
 
-                BrawlModeMapStore.updateDetection(
-                    detection
-                )
-
+                BrawlModeMapStore.updateDetection(detection)
                 onResult(detection)
             }
             .addOnFailureListener {
@@ -553,10 +607,7 @@ object BrawlModeMapAnalyzer {
                         }"
                     )
 
-                BrawlModeMapStore.updateDetection(
-                    detection
-                )
-
+                BrawlModeMapStore.updateDetection(detection)
                 onResult(detection)
             }
     }
