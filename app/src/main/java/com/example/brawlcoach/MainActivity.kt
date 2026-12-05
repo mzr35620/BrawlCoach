@@ -265,17 +265,14 @@ class MainActivity : Activity() {
         refreshDetectionJournal()
     }
 
-    override fun onDestroy() {
+       override fun onDestroy() {
 
-    if (receiverRegistered) {
-        unregisterReceiver(captureReceiver)
-        receiverRegistered = false
-    }
+        if (receiverRegistered) {
+            unregisterReceiver(captureReceiver)
+            receiverRegistered = false
+        }
 
-    super.onDestroy()
-    }
-
-        super.onStop()
+        super.onDestroy()
     }
 
     private fun refreshDetectionJournal() {
