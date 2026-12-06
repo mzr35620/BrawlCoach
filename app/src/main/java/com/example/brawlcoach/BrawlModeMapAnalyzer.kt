@@ -582,5 +582,6 @@ fun analyze(
 
             BrawlModeMapStore.updateDetection(detection)
             onResult(detection)
-        }
+                }
+}
 }
