@@ -4,12 +4,8 @@ package com.example.brawlcoach
 import android.graphics.Bitmap
 
 /**
- * Analyse ciblée de la zone centrale de Brawl Stars.
- *
- * Cette première version utilise l'OCR existant
- * sur une image recadrée.
- *
- * Aucun changement nécessaire dans les anciens fichiers.
+ * Analyse de l'écran Brawl Stars.
+ * Transmet l'image complète à l'analyseur OCR existant.
  */
 object BrawlVisualAnalyzer {
 
@@ -18,6 +14,7 @@ object BrawlVisualAnalyzer {
         onResult: (BrawlModeMapDetection) -> Unit
     ) {
 
+        // Vérification de l'image
         if (bitmap.isRecycled ||
             bitmap.width <= 0 ||
             bitmap.height <= 0
@@ -32,56 +29,15 @@ object BrawlVisualAnalyzer {
             return
         }
 
-        val left = (bitmap.width * 0.01f).toInt()
-        val top = (bitmap.height * 0.16f).toInt()
-        val right = (bitmap.width * 0.99f).toInt()
-        val bottom = (bitmap.height * 0.90f).toInt()
-
-        if (right <= left || bottom <= top) {
-            onResult(
-                BrawlModeMapDetection(
-                    modeName = null,
-                    mapName = null,
-                    detectedText = "Zone d'analyse invalide"
-                )
-            )
-            return
-        }
-
-        val croppedBitmap = try {
-            Bitmap.createBitmap(
-                bitmap,
-                left,
-                top,
-                right - left,
-                bottom - top
-            )
-        } catch (e: Exception) {
-            onResult(
-                BrawlModeMapDetection(
-                    modeName = null,
-                    mapName = null,
-                    detectedText = "Erreur de recadrage : ${e.message}"
-                )
-            )
-            return
-        }
-
         try {
-            BrawlModeMapAnalyzer.analyze(croppedBitmap) { detection ->
 
-                if (!croppedBitmap.isRecycled) {
-                    croppedBitmap.recycle()
-                }
+            // Analyse de l'image complète
+            BrawlModeMapAnalyzer.analyze(bitmap) { detection ->
 
                 onResult(detection)
             }
 
         } catch (e: Exception) {
-
-            if (!croppedBitmap.isRecycled) {
-                croppedBitmap.recycle()
-            }
 
             onResult(
                 BrawlModeMapDetection(
