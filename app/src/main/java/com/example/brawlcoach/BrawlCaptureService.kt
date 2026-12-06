@@ -286,10 +286,6 @@ class BrawlCaptureService : Service() {
             stopSelf()
         }
     }
-    
-    // CORRECTION : réception directe de BrawlModeMapDetection.
-    // L'ancienne version utilisait result.fold(), ce qui provoquait
-    // les erreurs de compilation.
 
     private fun analyzeFrame(bitmap: Bitmap) {
 
@@ -302,7 +298,8 @@ class BrawlCaptureService : Service() {
                         return@execute
                     }
 
-                    BrawlModeMapAnalyzer.analyze(bitmap) { detection ->
+                    // NOUVEAU MOTEUR D'ANALYSE CIBLÉ
+                    BrawlVisualAnalyzer.analyze(bitmap) { detection ->
 
                         try {
                             if (captureActive) {
