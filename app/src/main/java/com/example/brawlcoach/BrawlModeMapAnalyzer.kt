@@ -496,84 +496,91 @@ object BrawlModeMapAnalyzer {
         )
     }
 
-    fun analyze(
-        bitmap: Bitmap,
-        onResult: (BrawlModeMapDetection) -> Unit
-    ) {
-        val image = InputImage.fromBitmap(bitmap, 0)
+    
+fun analyze(
+    bitmap: Bitmap,
+    onResult: (BrawlModeMapDetection) -> Unit
+) {
+    val image = InputImage.fromBitmap(bitmap, 0)
 
-        recognizer.process(image)
-            .addOnSuccessListener { visionText ->
-                val detectedText = visionText.text
+    recognizer.process(image)
+        .addOnSuccessListener { visionText ->
 
-                val detectedMode = detectMode(detectedText)
+            val detectedText = visionText.text
 
-                val detectedMap = detectMap(
-                    detectedText,
-                    detectedMode
+            // PRIORITÉ : vérifier l'écran d'accueil
+            // AVANT de chercher un mode ou une carte.
+            if (isHomeScreen(detectedText)) {
+
+                val detection = BrawlModeMapDetection(
+                    modeName = null,
+                    mapName = null,
+                    detectedText = detectedText
                 )
-
-                if (
-                    detectedMode == null &&
-                    isHomeScreen(detectedText)
-                ) {
-                    val detection = BrawlModeMapDetection(
-                        modeName = null,
-                        mapName = null,
-                        detectedText = detectedText
-                    )
-
-                    BrawlModeMapStore.updateDetection(detection)
-                    onResult(detection)
-
-                    return@addOnSuccessListener
-                }
-
-                val previous =
-                    BrawlModeMapStore.latestDetection
-
-                val detection =
-                    if (detectedMode != null) {
-                        val previousMap =
-                            previous?.mapName?.takeIf {
-                                previous.modeName == detectedMode.name
-                            }
-
-                        BrawlModeMapDetection(
-                            modeName = detectedMode.name,
-                            mapName = detectedMap?.name ?: previousMap,
-                            detectedText = detectedText
-                        )
-                    } else {
-                        keepPreviousDetection(detectedText)
-                            ?: BrawlModeMapDetection(
-                                modeName = null,
-                                mapName = null,
-                                detectedText = detectedText
-                            )
-                    }
 
                 BrawlModeMapStore.updateDetection(detection)
                 onResult(detection)
+
+                return@addOnSuccessListener
             }
-            .addOnFailureListener {
-                val previous = keepPreviousDetection(
-                    "Erreur OCR : ${
+
+            // Recherche du mode uniquement hors écran d'accueil
+            val detectedMode = detectMode(detectedText)
+
+            // Recherche de la carte associée au mode
+            val detectedMap = detectMap(
+                detectedText,
+                detectedMode
+            )
+
+            val previous =
+                BrawlModeMapStore.latestDetection
+
+            val detection =
+                if (detectedMode != null) {
+
+                    val previousMap =
+                        previous?.mapName?.takeIf {
+                            previous.modeName == detectedMode.name
+                        }
+
+                    BrawlModeMapDetection(
+                        modeName = detectedMode.name,
+                        mapName = detectedMap?.name ?: previousMap,
+                        detectedText = detectedText
+                    )
+
+                } else {
+
+                    keepPreviousDetection(detectedText)
+                        ?: BrawlModeMapDetection(
+                            modeName = null,
+                            mapName = null,
+                            detectedText = detectedText
+                        )
+                }
+
+            BrawlModeMapStore.updateDetection(detection)
+            onResult(detection)
+        }
+        .addOnFailureListener {
+
+            val previous = keepPreviousDetection(
+                "Erreur OCR : ${
+                    it.message ?: "erreur inconnue"
+                }"
+            )
+
+            val detection = previous
+                ?: BrawlModeMapDetection(
+                    modeName = null,
+                    mapName = null,
+                    detectedText = "Erreur OCR : ${
                         it.message ?: "erreur inconnue"
                     }"
                 )
 
-                val detection = previous
-                    ?: BrawlModeMapDetection(
-                        modeName = null,
-                        mapName = null,
-                        detectedText = "Erreur OCR : ${
-                            it.message ?: "erreur inconnue"
-                        }"
-                    )
-
-                BrawlModeMapStore.updateDetection(detection)
-                onResult(detection)
-            }
-    }
+            BrawlModeMapStore.updateDetection(detection)
+            onResult(detection)
+        }
 }
