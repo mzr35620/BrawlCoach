@@ -36,12 +36,18 @@ object BrawlModeMapAnalyzer {
             "showdown"
         ),
         "knockout" to listOf(
-    "knockout",
-    "hors jeu",
-    "hors-jeu"
-),
-        "bounty" to listOf("prime", "bounty"),
-        "heist" to listOf("braquage", "heist"),
+            "knockout",
+            "hors jeu",
+            "hors-jeu"
+        ),
+        "bounty" to listOf(
+            "prime",
+            "bounty"
+        ),
+        "heist" to listOf(
+            "braquage",
+            "heist"
+        ),
         "hot zone" to listOf(
             "zone reservee",
             "hot zone",
@@ -51,7 +57,10 @@ object BrawlModeMapAnalyzer {
             "chasse ouverte",
             "wipeout"
         ),
-        "duels" to listOf("duels", "duel"),
+        "duels" to listOf(
+            "duels",
+            "duel"
+        ),
         "basket brawl" to listOf(
             "basket brawl",
             "basketbrawl",
@@ -86,7 +95,10 @@ object BrawlModeMapAnalyzer {
             "robots a gogo",
             "roborumble"
         ),
-        "siege" to listOf("siege", "siège"),
+        "siege" to listOf(
+            "siege",
+            "siège"
+        ),
         "takedown" to listOf(
             "takedown",
             "demolition"
@@ -122,20 +134,20 @@ object BrawlModeMapAnalyzer {
     )
 
     private val mapAliases = mapOf(
-    "gem fort" to listOf(
-        "gem fort",
-        "fort de gemmes",
-        "fort des gemmes"
-    ),
-    "dungeon train" to listOf(
-        "train donjon",
-        "dungeon train"
-    ),
-    "pincer movement" to listOf(
-        "pincer movement",
-        "prise en tenaille"
+        "gem fort" to listOf(
+            "gem fort",
+            "fort de gemmes",
+            "fort des gemmes"
+        ),
+        "dungeon train" to listOf(
+            "train donjon",
+            "dungeon train"
+        ),
+        "pincer movement" to listOf(
+            "pincer movement",
+            "prise en tenaille"
+        )
     )
-)
 
     private fun normalize(value: String): String {
         val separated = value.replace(
@@ -158,48 +170,39 @@ object BrawlModeMapAnalyzer {
     }
 
     private fun isHomeScreen(text: String): Boolean {
-    val normalizedText = " ${normalize(text)} "
+        val normalizedText = " ${normalize(text)} "
 
-    // Un écran de sélection avec un mode ou une carte
-    // ne doit jamais être considéré comme l'accueil.
-    val gameMarkers = listOf(
-        "hors jeu",
-        "prise en tenaille",
-        "brawl ball",
-        "razzia de gemmes",
-        "survivant solo",
-        "survivant duo",
-        "braquage",
-        "zone reservee",
-        "duels"
-    )
+        val gameMarkers = listOf(
+            "hors jeu",
+            "prise en tenaille",
+            "brawl ball",
+            "razzia de gemmes",
+            "survivant solo",
+            "survivant duo",
+            "braquage",
+            "zone reservee",
+            "duels"
+        )
 
-    if (gameMarkers.any { marker ->
-            phraseScore(text, marker) >= 0.90
+        if (gameMarkers.any { marker ->
+                phraseScore(text, marker) >= 0.90
+            }
+        ) {
+            return false
         }
-    ) {
-        return false
-    }
 
-    val homeMarkers = listOf(
-        "brawlers",
-        "magasin",
-        "amis",
-        "club",
-        "quetes",
-        "buffies",
-        "brawledays",
-        "infos",
-        "nouve",
-        "jouer"
-    )
-
-    val detectedMarkers = homeMarkers.count { marker ->
-        normalizedText.contains(" $marker ")
-    }
-
-    return detectedMarkers >= 3
-    }
+        val homeMarkers = listOf(
+            "brawlers",
+            "magasin",
+            "amis",
+            "club",
+            "quetes",
+            "buffies",
+            "brawledays",
+            "infos",
+            "nouve",
+            "jouer"
+        )
 
         val detectedMarkers = homeMarkers.count { marker ->
             normalizedText.contains(" $marker ")
@@ -530,92 +533,87 @@ object BrawlModeMapAnalyzer {
         )
     }
 
-    
-fun analyze(
-    bitmap: Bitmap,
-    onResult: (BrawlModeMapDetection) -> Unit
-) {
-    val image = InputImage.fromBitmap(bitmap, 0)
+    fun analyze(
+        bitmap: Bitmap,
+        onResult: (BrawlModeMapDetection) -> Unit
+    ) {
+        val image = InputImage.fromBitmap(bitmap, 0)
 
-    recognizer.process(image)
-        .addOnSuccessListener { visionText ->
+        recognizer.process(image)
+            .addOnSuccessListener { visionText ->
 
-            val detectedText = visionText.text
+                val detectedText = visionText.text
 
-            // PRIORITÉ : vérifier l'écran d'accueil
-            // AVANT de chercher un mode ou une carte.
-            if (isHomeScreen(detectedText)) {
+                if (isHomeScreen(detectedText)) {
 
-                val detection = BrawlModeMapDetection(
-                    modeName = null,
-                    mapName = null,
-                    detectedText = detectedText
-                )
-
-                BrawlModeMapStore.updateDetection(detection)
-                onResult(detection)
-
-                return@addOnSuccessListener
-            }
-
-            // Recherche du mode uniquement hors écran d'accueil
-            val detectedMode = detectMode(detectedText)
-
-            // Recherche de la carte associée au mode
-            val detectedMap = detectMap(
-                detectedText,
-                detectedMode
-            )
-
-            val previous =
-                BrawlModeMapStore.latestDetection
-
-            val detection =
-                if (detectedMode != null) {
-
-                    val previousMap =
-                        previous?.mapName?.takeIf {
-                            previous.modeName == detectedMode.name
-                        }
-
-                    BrawlModeMapDetection(
-                        modeName = detectedMode.name,
-                        mapName = detectedMap?.name ?: previousMap,
+                    val detection = BrawlModeMapDetection(
+                        modeName = null,
+                        mapName = null,
                         detectedText = detectedText
                     )
 
-                } else {
+                    BrawlModeMapStore.updateDetection(detection)
+                    onResult(detection)
 
-                    keepPreviousDetection(detectedText)
-                        ?: BrawlModeMapDetection(
-                            modeName = null,
-                            mapName = null,
-                            detectedText = detectedText
-                        )
+                    return@addOnSuccessListener
                 }
 
-            BrawlModeMapStore.updateDetection(detection)
-            onResult(detection)
-        }
-        .addOnFailureListener {
+                val detectedMode = detectMode(detectedText)
 
-            val previous = keepPreviousDetection(
-                "Erreur OCR : ${
-                    it.message ?: "erreur inconnue"
-                }"
-            )
+                val detectedMap = detectMap(
+                    detectedText,
+                    detectedMode
+                )
 
-            val detection = previous
-                ?: BrawlModeMapDetection(
-                    modeName = null,
-                    mapName = null,
-                    detectedText = "Erreur OCR : ${
-                        it.message ?: "erreur inconnue"
+                val previous =
+                    BrawlModeMapStore.latestDetection
+
+                val detection =
+                    if (detectedMode != null) {
+
+                        val previousMap =
+                            previous?.mapName?.takeIf {
+                                previous.modeName == detectedMode.name
+                            }
+
+                        BrawlModeMapDetection(
+                            modeName = detectedMode.name,
+                            mapName = detectedMap?.name ?: previousMap,
+                            detectedText = detectedText
+                        )
+
+                    } else {
+
+                        keepPreviousDetection(detectedText)
+                            ?: BrawlModeMapDetection(
+                                modeName = null,
+                                mapName = null,
+                                detectedText = detectedText
+                            )
+                    }
+
+                BrawlModeMapStore.updateDetection(detection)
+                onResult(detection)
+            }
+            .addOnFailureListener { error ->
+
+                val previous = keepPreviousDetection(
+                    "Erreur OCR : ${
+                        error.message ?: "erreur inconnue"
                     }"
                 )
 
-            BrawlModeMapStore.updateDetection(detection)
-            onResult(detection)
-                }
-}
+                val detection = previous
+                    ?: BrawlModeMapDetection(
+                        modeName = null,
+                        mapName = null,
+                        detectedText = "Erreur OCR : ${
+                            error.message ?: "erreur inconnue"
+                        }"
+                    )
+
+                BrawlModeMapStore.updateDetection(detection)
+                onResult(detection)
+            }
+    }
 }
