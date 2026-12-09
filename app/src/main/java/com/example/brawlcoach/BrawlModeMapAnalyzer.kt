@@ -36,8 +36,10 @@ object BrawlModeMapAnalyzer {
             "showdown"
         ),
         "knockout" to listOf(
-            "knockout"
-        ),
+    "knockout",
+    "hors jeu",
+    "hors-jeu"
+),
         "bounty" to listOf("prime", "bounty"),
         "heist" to listOf("braquage", "heist"),
         "hot zone" to listOf(
@@ -120,16 +122,20 @@ object BrawlModeMapAnalyzer {
     )
 
     private val mapAliases = mapOf(
-        "gem fort" to listOf(
-            "gem fort",
-            "fort de gemmes",
-            "fort des gemmes"
-        ),
-        "dungeon train" to listOf(
-            "train donjon",
-            "dungeon train"
-        )
+    "gem fort" to listOf(
+        "gem fort",
+        "fort de gemmes",
+        "fort des gemmes"
+    ),
+    "dungeon train" to listOf(
+        "train donjon",
+        "dungeon train"
+    ),
+    "pincer movement" to listOf(
+        "pincer movement",
+        "prise en tenaille"
     )
+)
 
     private fun normalize(value: String): String {
         val separated = value.replace(
@@ -152,20 +158,48 @@ object BrawlModeMapAnalyzer {
     }
 
     private fun isHomeScreen(text: String): Boolean {
-        val normalizedText = " ${normalize(text)} "
+    val normalizedText = " ${normalize(text)} "
 
-        val homeMarkers = listOf(
-            "brawlers",
-            "magasin",
-            "amis",
-            "club",
-            "quetes",
-            "buffies",
-            "brawledays",
-            "infos",
-            "nouve",
-            "jouer"
-        )
+    // Un écran de sélection avec un mode ou une carte
+    // ne doit jamais être considéré comme l'accueil.
+    val gameMarkers = listOf(
+        "hors jeu",
+        "prise en tenaille",
+        "brawl ball",
+        "razzia de gemmes",
+        "survivant solo",
+        "survivant duo",
+        "braquage",
+        "zone reservee",
+        "duels"
+    )
+
+    if (gameMarkers.any { marker ->
+            phraseScore(text, marker) >= 0.90
+        }
+    ) {
+        return false
+    }
+
+    val homeMarkers = listOf(
+        "brawlers",
+        "magasin",
+        "amis",
+        "club",
+        "quetes",
+        "buffies",
+        "brawledays",
+        "infos",
+        "nouve",
+        "jouer"
+    )
+
+    val detectedMarkers = homeMarkers.count { marker ->
+        normalizedText.contains(" $marker ")
+    }
+
+    return detectedMarkers >= 3
+    }
 
         val detectedMarkers = homeMarkers.count { marker ->
             normalizedText.contains(" $marker ")
