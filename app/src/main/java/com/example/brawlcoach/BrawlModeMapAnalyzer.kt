@@ -41,7 +41,6 @@ object BrawlModeMapAnalyzer {
             "hors-jeu"
         ),
         "bounty" to listOf(
-            "prime",
             "bounty"
         ),
         "heist" to listOf(
@@ -427,36 +426,48 @@ object BrawlModeMapAnalyzer {
     private fun detectModeFromMap(
         text: String
     ): BrawlGameMode? {
+
         val modes = BrawlModeMapStore.modes
             .filter { !it.disabled }
 
         val maps = BrawlModeMapStore.maps
             .filter { !it.disabled }
 
-        var bestMode: BrawlGameMode? = null
-        var bestScore = 0.0
-
-        for (map in maps) {
+        val matches = maps.mapNotNull { map ->
             val score = mapScore(text, map)
 
-            if (score < 0.82) continue
+            if (score < 0.82) {
+                null
+            } else {
+                val associatedMode = modes.firstOrNull {
+                    it.id == map.gameModeId
+                }
 
-            val associatedMode = modes.firstOrNull {
-                it.id == map.gameModeId
-            } ?: continue
-
-            if (score > bestScore) {
-                bestScore = score
-                bestMode = associatedMode
+                associatedMode?.let { it to score }
             }
         }
 
-        return bestMode
+        if (matches.isEmpty()) return null
+
+        val bestScore = matches.maxOf { it.second }
+
+        val bestMatches = matches.filter {
+            bestScore - it.second < 0.12
+        }
+
+        val distinctModes = bestMatches
+            .map { it.first.id }
+            .distinct()
+
+        if (distinctModes.size != 1) return null
+
+        return bestMatches.first().first
     }
 
     private fun detectMode(
         text: String
     ): BrawlGameMode? {
+
         val modes = BrawlModeMapStore.modes
             .filter { !it.disabled }
 
@@ -478,11 +489,11 @@ object BrawlModeMapAnalyzer {
         val secondScore =
             scoredModes.getOrNull(1)?.second ?: 0.0
 
-        if (best.second < 0.78) return null
+        if (best.second < 0.82) return null
 
         if (
             secondScore > 0.0 &&
-            best.second - secondScore < 0.12
+            best.second - secondScore < 0.15
         ) {
             return null
         }
@@ -494,6 +505,7 @@ object BrawlModeMapAnalyzer {
         text: String,
         mode: BrawlGameMode?
     ): BrawlMap? {
+
         if (mode == null) return null
 
         val maps = BrawlModeMapStore.maps
@@ -504,33 +516,26 @@ object BrawlModeMapAnalyzer {
 
         if (maps.isEmpty()) return null
 
-        return maps
-            .map { map ->
-                map to mapScore(text, map)
-            }
-            .filter { it.second >= 0.82 }
-            .maxByOrNull { it.second }
-            ?.first
-    }
+        val scoredMaps = maps.map { map ->
+            map to mapScore(text, map)
+        }.sortedByDescending { it.second }
 
-    private fun keepPreviousDetection(
-        detectedText: String
-    ): BrawlModeMapDetection? {
-        val previous =
-            BrawlModeMapStore.latestDetection
-                ?: return null
+        val best = scoredMaps.firstOrNull()
+            ?: return null
 
-        if (previous.modeName.isNullOrBlank()) {
+        val secondScore =
+            scoredMaps.getOrNull(1)?.second ?: 0.0
+
+        if (best.second < 0.82) return null
+
+        if (
+            secondScore > 0.0 &&
+            best.second - secondScore < 0.15
+        ) {
             return null
         }
 
-        return BrawlModeMapDetection(
-            modeName = previous.modeName,
-            mapName = previous.mapName,
-            detectedText = detectedText.ifBlank {
-                previous.detectedText
-            }
-        )
+        return best.first
     }
 
     fun analyze(
@@ -544,73 +549,45 @@ object BrawlModeMapAnalyzer {
 
                 val detectedText = visionText.text
 
-                if (isHomeScreen(detectedText)) {
+                val detection = if (
+                    detectedText.isBlank() ||
+                    isHomeScreen(detectedText)
+                ) {
 
-                    val detection = BrawlModeMapDetection(
+                    BrawlModeMapDetection(
                         modeName = null,
                         mapName = null,
                         detectedText = detectedText
                     )
 
-                    BrawlModeMapStore.updateDetection(detection)
-                    onResult(detection)
+                } else {
 
-                    return@addOnSuccessListener
+                    val detectedMode = detectMode(detectedText)
+
+                    val detectedMap = detectMap(
+                        detectedText,
+                        detectedMode
+                    )
+
+                    BrawlModeMapDetection(
+                        modeName = detectedMode?.name,
+                        mapName = detectedMap?.name,
+                        detectedText = detectedText
+                    )
                 }
-
-                val detectedMode = detectMode(detectedText)
-
-                val detectedMap = detectMap(
-                    detectedText,
-                    detectedMode
-                )
-
-                val previous =
-                    BrawlModeMapStore.latestDetection
-
-                val detection =
-                    if (detectedMode != null) {
-
-                        val previousMap =
-                            previous?.mapName?.takeIf {
-                                previous.modeName == detectedMode.name
-                            }
-
-                        BrawlModeMapDetection(
-                            modeName = detectedMode.name,
-                            mapName = detectedMap?.name ?: previousMap,
-                            detectedText = detectedText
-                        )
-
-                    } else {
-
-                        keepPreviousDetection(detectedText)
-                            ?: BrawlModeMapDetection(
-                                modeName = null,
-                                mapName = null,
-                                detectedText = detectedText
-                            )
-                    }
 
                 BrawlModeMapStore.updateDetection(detection)
                 onResult(detection)
             }
             .addOnFailureListener { error ->
 
-                val previous = keepPreviousDetection(
-                    "Erreur OCR : ${
+                val detection = BrawlModeMapDetection(
+                    modeName = null,
+                    mapName = null,
+                    detectedText = "Erreur OCR : ${
                         error.message ?: "erreur inconnue"
                     }"
                 )
-
-                val detection = previous
-                    ?: BrawlModeMapDetection(
-                        modeName = null,
-                        mapName = null,
-                        detectedText = "Erreur OCR : ${
-                            error.message ?: "erreur inconnue"
-                        }"
-                    )
 
                 BrawlModeMapStore.updateDetection(detection)
                 onResult(detection)
