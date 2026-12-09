@@ -168,27 +168,9 @@ object BrawlModeMapAnalyzer {
         return normalize(value).replace(" ", "")
     }
 
+    // CORRECTION : l'écran d'accueil est prioritaire.
     private fun isHomeScreen(text: String): Boolean {
         val normalizedText = " ${normalize(text)} "
-
-        val gameMarkers = listOf(
-            "hors jeu",
-            "prise en tenaille",
-            "brawl ball",
-            "razzia de gemmes",
-            "survivant solo",
-            "survivant duo",
-            "braquage",
-            "zone reservee",
-            "duels"
-        )
-
-        if (gameMarkers.any { marker ->
-                phraseScore(text, marker) >= 0.90
-            }
-        ) {
-            return false
-        }
 
         val homeMarkers = listOf(
             "brawlers",
