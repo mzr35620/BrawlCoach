@@ -145,6 +145,10 @@ object BrawlModeMapAnalyzer {
         "pincer movement" to listOf(
             "pincer movement",
             "prise en tenaille"
+        ),
+        "tacle frontal" to listOf(
+            "tacle frontal",
+            "tackle frontal"
         )
     )
 
@@ -168,43 +172,39 @@ object BrawlModeMapAnalyzer {
         return normalize(value).replace(" ", "")
     }
 
-    
-private fun isHomeScreen(text: String): Boolean {
+    private fun isHomeScreen(text: String): Boolean {
 
-    // Si un mode ou une carte est reconnu dans le texte,
-    // ce n'est pas l'écran d'accueil.
-    val hasGameMarker =
-        modeAliases.values.flatten().any { alias ->
-            phraseScore(text, alias) >= 0.82
-        } ||
-        mapAliases.values.flatten().any { alias ->
-            phraseScore(text, alias) >= 0.82
+        val hasGameMarker =
+            modeAliases.values.flatten().any { alias ->
+                phraseScore(text, alias) >= 0.82
+            } ||
+            mapAliases.values.flatten().any { alias ->
+                phraseScore(text, alias) >= 0.82
+            }
+
+        if (hasGameMarker) return false
+
+        val normalizedText = " ${normalize(text)} "
+
+        val homeMarkers = listOf(
+            "brawlers",
+            "magasin",
+            "amis",
+            "club",
+            "quetes",
+            "buffies",
+            "brawledays",
+            "infos",
+            "nouve",
+            "jouer"
+        )
+
+        val detectedMarkers = homeMarkers.count { marker ->
+            normalizedText.contains(" $marker ")
         }
 
-    if (hasGameMarker) return false
-
-    val normalizedText = " ${normalize(text)} "
-
-    val homeMarkers = listOf(
-        "brawlers",
-        "magasin",
-        "amis",
-        "club",
-        "quetes",
-        "buffies",
-        "brawledays",
-        "infos",
-        "nouve",
-        "jouer"
-    )
-
-    val detectedMarkers = homeMarkers.count { marker ->
-        normalizedText.contains(" $marker ")
+        return detectedMarkers >= 3
     }
-
-    return detectedMarkers >= 3
-}
-
 
     private fun mapScore(
         text: String,
@@ -430,7 +430,11 @@ private fun isHomeScreen(text: String): Boolean {
             .filter { !it.disabled }
 
         val matches = maps.mapNotNull { map ->
-            val score = mapScore(text, map)
+
+            val score = maxOf(
+                mapScore(text, map),
+                phraseScore(text, map.gameMode)
+            )
 
             if (score < 0.82) {
                 null
@@ -439,7 +443,9 @@ private fun isHomeScreen(text: String): Boolean {
                     it.id == map.gameModeId
                 }
 
-                associatedMode?.let { it to score }
+                associatedMode?.let {
+                    it to score
+                }
             }
         }
 
