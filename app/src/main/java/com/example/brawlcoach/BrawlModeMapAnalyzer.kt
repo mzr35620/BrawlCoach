@@ -168,29 +168,43 @@ object BrawlModeMapAnalyzer {
         return normalize(value).replace(" ", "")
     }
 
-    // CORRECTION : l'écran d'accueil est prioritaire.
-    private fun isHomeScreen(text: String): Boolean {
-        val normalizedText = " ${normalize(text)} "
+    
+private fun isHomeScreen(text: String): Boolean {
 
-        val homeMarkers = listOf(
-            "brawlers",
-            "magasin",
-            "amis",
-            "club",
-            "quetes",
-            "buffies",
-            "brawledays",
-            "infos",
-            "nouve",
-            "jouer"
-        )
-
-        val detectedMarkers = homeMarkers.count { marker ->
-            normalizedText.contains(" $marker ")
+    // Si un mode ou une carte est reconnu dans le texte,
+    // ce n'est pas l'écran d'accueil.
+    val hasGameMarker =
+        modeAliases.values.flatten().any { alias ->
+            phraseScore(text, alias) >= 0.82
+        } ||
+        mapAliases.values.flatten().any { alias ->
+            phraseScore(text, alias) >= 0.82
         }
 
-        return detectedMarkers >= 3
+    if (hasGameMarker) return false
+
+    val normalizedText = " ${normalize(text)} "
+
+    val homeMarkers = listOf(
+        "brawlers",
+        "magasin",
+        "amis",
+        "club",
+        "quetes",
+        "buffies",
+        "brawledays",
+        "infos",
+        "nouve",
+        "jouer"
+    )
+
+    val detectedMarkers = homeMarkers.count { marker ->
+        normalizedText.contains(" $marker ")
     }
+
+    return detectedMarkers >= 3
+}
+
 
     private fun mapScore(
         text: String,
