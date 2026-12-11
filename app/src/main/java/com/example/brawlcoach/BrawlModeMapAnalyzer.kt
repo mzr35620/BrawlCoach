@@ -290,81 +290,106 @@ object BrawlModeMapAnalyzer {
             levenshtein(a, b).toDouble() / longest
     }
 
-    private fun phraseScore(
-        text: String,
-        phrase: String
-    ): Double {
+    
+private fun phraseScore(
+    text: String,
+    phrase: String
+): Double {
 
-        val normalizedText = normalize(text)
-        val normalizedPhrase = normalize(phrase)
+    val normalizedText = normalize(text)
+    val normalizedPhrase = normalize(phrase)
 
-        if (
-            normalizedText.isBlank() ||
-            normalizedPhrase.isBlank()
-        ) {
-            return 0.0
+    if (
+        normalizedText.isBlank() ||
+        normalizedPhrase.isBlank()
+    ) {
+        return 0.0
+    }
+
+    if (
+        " $normalizedText ".contains(
+            " $normalizedPhrase "
+        )
+    ) {
+        return 1.0
+    }
+
+    val compactText = compact(normalizedText)
+    val compactPhrase = compact(normalizedPhrase)
+
+    if (
+        compactPhrase.length >= 5 &&
+        compactText.contains(compactPhrase)
+    ) {
+        return 0.99
+    }
+
+    val lines = text.lines()
+        .map { normalize(it) }
+        .filter { it.isNotBlank() }
+
+    var best = 0.0
+
+    for (i in lines.indices) {
+
+        val candidates = mutableListOf(lines[i])
+
+        if (i + 1 < lines.size) {
+            candidates.add("${lines[i]} ${lines[i + 1]}")
         }
 
-        if (
-            " $normalizedText ".contains(
-                " $normalizedPhrase "
+        if (i + 2 < lines.size) {
+            candidates.add(
+                "${lines[i]} ${lines[i + 1]} ${lines[i + 2]}"
             )
-        ) {
-            return 1.0
         }
 
-        val compactText = compact(normalizedText)
-        val compactPhrase = compact(normalizedPhrase)
-
-        if (
-            compactPhrase.length >= 5 &&
-            compactText.contains(compactPhrase)
-        ) {
-            return 0.99
-        }
-
-        val lines = text.lines()
-            .map { normalize(it) }
-            .filter { it.isNotBlank() }
-
-        var best = 0.0
-
-        for (i in lines.indices) {
-
+        for (candidate in candidates) {
             best = max(
                 best,
-                similarity(lines[i], phrase)
+                similarity(candidate, phrase)
             )
-
-            if (i + 1 < lines.size) {
-                best = max(
-                    best,
-                    similarity(
-                        "${lines[i]} ${lines[i + 1]}",
-                        phrase
-                    )
-                )
-            }
-
-            if (i + 2 < lines.size) {
-                best = max(
-                    best,
-                    similarity(
-                        "${lines[i]} ${lines[i + 1]} ${lines[i + 2]}",
-                        phrase
-                    )
-                )
-            }
         }
-
-        val threshold = when {
-            compactPhrase.length >= 12 -> 0.78
-            compactPhrase.length >= 8 -> 0.84
-            else -> 0.92
-        }
-
-        return if (best >= threshold) best else 0.0
     }
+
+    // Recherche de plusieurs mots reconnus,
+    // même si un mot du nom est mal lu par l'OCR.
+    val phraseWords = normalizedPhrase
+        .split(" ")
+        .filter { it.length >= 3 }
+        .distinct()
+
+    val textWords = normalizedText
+        .split(" ")
+        .filter { it.length >= 3 }
+        .distinct()
+
+    if (phraseWords.size >= 2) {
+
+        val matchedWords = phraseWords.count { word ->
+            textWords.any { detected ->
+                detected == word ||
+                    similarity(detected, word) >= 0.80
+            }
+        }
+
+        val coverage =
+            matchedWords.toDouble() / phraseWords.size
+
+        if (matchedWords >= 2 && coverage >= 0.66) {
+            best = max(best, 0.86)
+        }
+    }
+
+    val threshold = when {
+        compactPhrase.length >= 12 -> 0.78
+        compactPhrase.length >= 8 -> 0.84
+        else -> 0.92
+    }
+
+    return if (best >= threshold) best else 0.0
+}
+
 
     private fun aliasesFor(
         mode: BrawlGameMode
