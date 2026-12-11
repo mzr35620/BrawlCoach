@@ -40,13 +40,8 @@ object BrawlModeMapAnalyzer {
             "hors jeu",
             "hors-jeu"
         ),
-        "bounty" to listOf(
-            "bounty"
-        ),
-        "heist" to listOf(
-            "braquage",
-            "heist"
-        ),
+        "bounty" to listOf("bounty"),
+        "heist" to listOf("braquage", "heist"),
         "hot zone" to listOf(
             "zone reservee",
             "hot zone",
@@ -56,10 +51,7 @@ object BrawlModeMapAnalyzer {
             "chasse ouverte",
             "wipeout"
         ),
-        "duels" to listOf(
-            "duels",
-            "duel"
-        ),
+        "duels" to listOf("duels", "duel"),
         "basket brawl" to listOf(
             "basket brawl",
             "basketbrawl",
@@ -75,10 +67,7 @@ object BrawlModeMapAnalyzer {
             "hockey brawl",
             "brawlhockey"
         ),
-        "payload" to listOf(
-            "cargaison",
-            "payload"
-        ),
+        "payload" to listOf("cargaison", "payload"),
         "big game" to listOf(
             "big game",
             "biggame",
@@ -94,10 +83,7 @@ object BrawlModeMapAnalyzer {
             "robots a gogo",
             "roborumble"
         ),
-        "siege" to listOf(
-            "siege",
-            "siège"
-        ),
+        "siege" to listOf("siege", "siège"),
         "takedown" to listOf(
             "takedown",
             "demolition"
@@ -106,10 +92,7 @@ object BrawlModeMapAnalyzer {
             "lone star",
             "etoile solitaire"
         ),
-        "hunters" to listOf(
-            "hunters",
-            "chasseurs"
-        ),
+        "hunters" to listOf("hunters", "chasseurs"),
         "present plunder" to listOf(
             "present plunder",
             "vol de cadeaux"
@@ -210,17 +193,28 @@ object BrawlModeMapAnalyzer {
         text: String,
         map: BrawlMap
     ): Double {
+
         val candidates = mutableListOf<String>()
 
+        // Nom anglais provenant de BrawlAPI.
         candidates.add(map.name)
+
+        // Nouveau : nom français récupéré automatiquement.
+        if (map.frenchName.isNotBlank()) {
+            candidates.add(map.frenchName)
+        }
+
         candidates.add(map.hash)
 
+        // Alias manuels conservés en complément.
         for ((canonical, aliases) in mapAliases) {
+
             val knownNames = listOf(canonical) + aliases
 
             val matches = listOf(
                 map.name,
-                map.hash
+                map.hash,
+                map.frenchName
             )
                 .filter { it.isNotBlank() }
                 .any { apiName ->
@@ -246,6 +240,7 @@ object BrawlModeMapAnalyzer {
         first: String,
         second: String
     ): Int {
+
         if (first == second) return 0
         if (first.isEmpty()) return second.length
         if (second.isEmpty()) return first.length
@@ -253,10 +248,12 @@ object BrawlModeMapAnalyzer {
         var previous = IntArray(second.length + 1) { it }
 
         for (i in first.indices) {
+
             val current = IntArray(second.length + 1)
             current[0] = i + 1
 
             for (j in second.indices) {
+
                 val cost =
                     if (first[i] == second[j]) 0 else 1
 
@@ -277,6 +274,7 @@ object BrawlModeMapAnalyzer {
         first: String,
         second: String
     ): Double {
+
         if (first.isBlank() || second.isBlank()) return 0.0
 
         val a = compact(first)
@@ -296,6 +294,7 @@ object BrawlModeMapAnalyzer {
         text: String,
         phrase: String
     ): Double {
+
         val normalizedText = normalize(text)
         val normalizedPhrase = normalize(phrase)
 
@@ -331,6 +330,7 @@ object BrawlModeMapAnalyzer {
         var best = 0.0
 
         for (i in lines.indices) {
+
             best = max(
                 best,
                 similarity(lines[i], phrase)
@@ -369,6 +369,7 @@ object BrawlModeMapAnalyzer {
     private fun aliasesFor(
         mode: BrawlGameMode
     ): List<String> {
+
         val candidates = listOf(
             mode.name,
             mode.scHash,
@@ -378,6 +379,7 @@ object BrawlModeMapAnalyzer {
         val result = mutableListOf<String>()
 
         for ((canonical, aliases) in modeAliases) {
+
             val knownNames = listOf(canonical) + aliases
 
             val matches = candidates.any { candidate ->
@@ -405,6 +407,7 @@ object BrawlModeMapAnalyzer {
         text: String,
         mode: BrawlGameMode
     ): Double {
+
         val candidates = mutableListOf<String>()
 
         candidates.add(mode.name)
@@ -544,6 +547,7 @@ object BrawlModeMapAnalyzer {
         bitmap: Bitmap,
         onResult: (BrawlModeMapDetection) -> Unit
     ) {
+
         val image = InputImage.fromBitmap(bitmap, 0)
 
         recognizer.process(image)
@@ -573,7 +577,11 @@ object BrawlModeMapAnalyzer {
 
                     BrawlModeMapDetection(
                         modeName = detectedMode?.name,
+
+                        // On conserve le nom anglais pour
+                        // ne pas perturber les statistiques.
                         mapName = detectedMap?.name,
+
                         detectedText = detectedText
                     )
                 }
