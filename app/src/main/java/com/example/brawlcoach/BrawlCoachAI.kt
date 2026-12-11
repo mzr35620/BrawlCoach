@@ -23,14 +23,11 @@ object BrawlCoachAI {
     }
 
     @Volatile
-    private var cachedStatsMapName: String = ""
+    private var cachedStatsMapName = ""
 
     @Volatile
     private var cachedMapStats: List<BrawlProBrawlerStat> = emptyList()
 
-    /**
-     * Appelé après la récupération des statistiques BrawlPro.
-     */
     fun setMapStats(
         mapName: String,
         stats: List<BrawlProBrawlerStat>
@@ -150,6 +147,146 @@ object BrawlCoachAI {
         }
     }
 
+    private fun strategicScore(
+        candidate: Brawler,
+        mode: ModeType
+    ): Int {
+        var score = 50
+        val role = roleOf(candidate.className)
+
+        val abilities = normalize(
+            (candidate.gadgets + candidate.starPowers)
+                .joinToString(" ") {
+                    "${it.name} ${it.description}"
+                }
+        )
+
+        fun add(points: Int) {
+            score += points
+        }
+
+        val healing = listOf(
+            "heal", "healing", "soin", "soigne", "healer"
+        ).any { abilities.contains(it) }
+
+        val shield = listOf(
+            "shield", "bouclier", "protection"
+        ).any { abilities.contains(it) }
+
+        val mobility = listOf(
+            "dash", "teleport", "teleportation",
+            "charge", "jump", "saut"
+        ).any { abilities.contains(it) }
+
+        val control = listOf(
+            "slow", "ralent", "stun",
+            "etour", "immobil", "silence"
+        ).any { abilities.contains(it) }
+
+        when (mode) {
+            ModeType.GEM_GRAB -> {
+                if (role == "controller") add(13)
+                if (role == "support") add(10)
+                if (role == "marksman") add(9)
+                if (role == "tank") add(5)
+            }
+
+            ModeType.SHOWDOWN -> {
+                if (role == "tank" || role == "assassin") add(11)
+                if (role == "damage") add(8)
+                if (healing || shield) add(7)
+                if (mobility) add(5)
+            }
+
+            ModeType.BRAWL_BALL,
+            ModeType.PRESENT_PLUNDER,
+            ModeType.TROPHY_THIEVES -> {
+                if (role == "tank") add(12)
+                if (role == "assassin") add(10)
+                if (role == "controller") add(10)
+                if (mobility) add(5)
+            }
+
+            ModeType.BASKET -> {
+                if (role == "tank") add(12)
+                if (role == "assassin") add(10)
+                if (role == "controller") add(10)
+                if (role == "support") add(5)
+            }
+
+            ModeType.VOLLEY, ModeType.HOCKEY -> {
+                if (role == "controller") add(12)
+                if (role == "marksman" || role == "artillery") add(10)
+                if (role == "support") add(8)
+            }
+
+            ModeType.HEIST, ModeType.TAKEDOWN -> {
+                if (role == "damage") add(14)
+                if (role == "tank") add(9)
+                if (role == "assassin") add(8)
+            }
+
+            ModeType.HOT_ZONE, ModeType.HOLD_THE_TROPHY -> {
+                if (role == "controller") add(14)
+                if (role == "tank") add(11)
+                if (role == "support") add(9)
+            }
+
+            ModeType.KNOCKOUT,
+            ModeType.BOUNTY,
+            ModeType.WIPEOUT,
+            ModeType.LONE_STAR -> {
+                if (role == "marksman") add(13)
+                if (role == "artillery") add(10)
+                if (role == "controller") add(9)
+            }
+
+            ModeType.DUELS -> {
+                if (role == "assassin") add(11)
+                if (role == "damage") add(10)
+                if (role == "tank") add(8)
+            }
+
+            ModeType.PAYLOAD, ModeType.SIEGE -> {
+                if (role == "tank") add(12)
+                if (role == "controller") add(11)
+                if (role == "damage") add(9)
+            }
+
+            ModeType.BIG_GAME,
+            ModeType.BOSS_FIGHT,
+            ModeType.ROBO_RUMBLE,
+            ModeType.LAST_STAND -> {
+                if (role == "damage") add(13)
+                if (role == "support") add(10)
+                if (role == "tank") add(9)
+            }
+
+            ModeType.HUNTERS -> {
+                if (role == "assassin") add(12)
+                if (role == "damage") add(10)
+                if (role == "marksman") add(8)
+            }
+
+            ModeType.UNKNOWN -> {
+                if (role == "controller") add(8)
+                if (role == "damage") add(8)
+                if (role == "marksman") add(7)
+                if (role == "tank") add(6)
+                if (role == "support") add(6)
+                if (role == "assassin") add(6)
+                if (role == "artillery") add(6)
+            }
+        }
+
+        if (healing) add(5)
+        if (shield) add(4)
+        if (control) add(4)
+        if (mobility) add(3)
+
+        return score.coerceIn(0, 100)
+    }
+
     fun recommend(
         brawlers: List<Brawler>,
         modeName: String,
@@ -163,37 +300,8 @@ object BrawlCoachAI {
             return emptyList()
         }
 
+        // Les alliés et adversaires ne sont volontairement pas utilisés.
         val mode = detectMode(modeName)
-
-        val allyBrawlers = allies.mapNotNull { name ->
-            brawlers.find {
-                normalize(it.name) == normalize(name)
-            }
-        }
-
-        val enemyBrawlers = enemies.mapNotNull { name ->
-            brawlers.find {
-                normalize(it.name) == normalize(name)
-            }
-        }
-
-        val allyRoles = allyBrawlers.map {
-            roleOf(it.className)
-        }
-
-        val enemyRoles = enemyBrawlers.map {
-            roleOf(it.className)
-        }
-
-        val allyNames = allyBrawlers.map {
-            normalize(it.name)
-        }
-
-        val enemyNames = enemyBrawlers.map {
-            normalize(it.name)
-        }
-
-        // Les statistiques ne sont utilisées que pour la carte chargée.
         val normalizedMapName = normalize(mapName)
 
         val statsForCurrentMap =
@@ -206,273 +314,75 @@ object BrawlCoachAI {
                 emptyList()
             }
 
-        val statsByBrawler = statsForCurrentMap.associateBy {
-            normalize(it.name)
+        val statsByBrawler = statsForCurrentMap
+            .filter { it.picks > 0 }
+            .associateBy { normalize(it.name) }
+
+        val hasMapStats = statsByBrawler.isNotEmpty()
+
+        val recommendations = brawlers.mapNotNull { candidate ->
+
+            val strategic = strategicScore(candidate, mode)
+            val stats = statsByBrawler[normalize(candidate.name)]
+
+            if (hasMapStats && stats == null) {
+                return@mapNotNull null
+            }
+
+            val reasons = mutableListOf<String>()
+
+            val finalScore = if (stats != null) {
+                val winRate = stats.winRate.coerceIn(0.0, 100.0)
+                val starRate = stats.starPlayerRate.coerceIn(0.0, 100.0)
+
+                // Les victoires comptent davantage que le taux de joueur vedette.
+                val performance = (winRate * 0.80) + (starRate * 0.20)
+
+                // Réduit l'influence des statistiques avec peu de sélections.
+                val confidence =
+                    stats.picks.toDouble() /
+                        (stats.picks.toDouble() + 500.0)
+
+                val reliablePerformance =
+                    50.0 + ((performance - 50.0) * confidence)
+
+                // Les statistiques de la carte restent prioritaires.
+                val score =
+                    (reliablePerformance * 0.90 + strategic * 0.10)
+                        .toInt()
+                        .coerceIn(0, 100)
+
+                reasons.add(
+                    "Victoires sur cette carte : ${"%.1f".format(Locale.FRANCE, winRate)} %"
+                )
+                reasons.add(
+                    "Joueur vedette : ${"%.1f".format(Locale.FRANCE, starRate)} %"
+                )
+                reasons.add("Sélections : ${stats.picks}")
+
+                score
+            } else {
+                reasons.add("Classement stratégique : statistiques de carte indisponibles")
+                strategic
+            }
+
+            if (mapName.isNotBlank()) {
+                reasons.add("Carte : $mapName")
+            } else {
+                reasons.add("Carte non reconnue")
+            }
+
+            CoachRecommendation(
+                brawler = candidate,
+                score = finalScore,
+                reasons = reasons
+            )
         }
 
-        return brawlers
-            .filter { candidate ->
-                normalize(candidate.name) !in allyNames &&
-                    normalize(candidate.name) !in enemyNames
-            }
-            .map { candidate ->
-
-                var strategicScore = 50
-                val reasons = mutableListOf<String>()
-
-                val role = roleOf(candidate.className)
-
-                val abilities = normalize(
-                    (candidate.gadgets + candidate.starPowers)
-                        .joinToString(" ") {
-                            "${it.name} ${it.description}"
-                        }
-                )
-
-                fun add(points: Int, reason: String) {
-                    strategicScore += points
-                    reasons.add(reason)
-                }
-
-                val tank = role == "tank"
-                val assassin = role == "assassin"
-                val support = role == "support"
-                val controller = role == "controller"
-                val marksman = role == "marksman"
-                val damage = role == "damage"
-                val artillery = role == "artillery"
-
-                val healing = listOf(
-                    "heal", "healing", "soin",
-                    "soigne", "healer"
-                ).any { abilities.contains(it) }
-
-                val shield = listOf(
-                    "shield", "bouclier", "protection"
-                ).any { abilities.contains(it) }
-
-                val mobility = listOf(
-                    "dash", "teleport", "teleportation",
-                    "charge", "jump", "saut"
-                ).any { abilities.contains(it) }
-
-                val control = listOf(
-                    "slow", "ralent", "stun",
-                    "etour", "immobil", "silence"
-                ).any { abilities.contains(it) }
-
-                // STRATEGIE PAR MODE
-
-                when (mode) {
-
-                    ModeType.GEM_GRAB -> {
-                        if (controller) add(13, "Contrôle du centre")
-                        if (support) add(10, "Soutien du porteur de gemmes")
-                        if (marksman) add(9, "Pression à distance")
-                        if (tank) add(5, "Capacité à contester le centre")
-                    }
-
-                    ModeType.SHOWDOWN -> {
-                        if (tank || assassin) add(11, "Efficace en combat rapproché")
-                        if (damage) add(8, "Bon potentiel de combat")
-                        if (healing || shield) add(7, "Meilleure survie")
-                        if (mobility) add(5, "Mobilité pour se repositionner")
-                    }
-
-                    ModeType.BRAWL_BALL,
-                    ModeType.PRESENT_PLUNDER,
-                    ModeType.TROPHY_THIEVES -> {
-                        if (tank) add(12, "Résistance pour avancer")
-                        if (assassin) add(10, "Mobilité offensive")
-                        if (controller) add(10, "Contrôle des accès à l'objectif")
-                        if (mobility) add(5, "Mobilité utile pour l'objectif")
-                    }
-
-                    ModeType.BASKET -> {
-                        if (tank) add(12, "Résistance près du panier")
-                        if (assassin) add(10, "Mobilité offensive")
-                        if (controller) add(10, "Contrôle de la zone")
-                        if (support) add(5, "Soutien des coéquipiers")
-                    }
-
-                    ModeType.VOLLEY,
-                    ModeType.HOCKEY -> {
-                        if (controller) add(12, "Contrôle de la zone de jeu")
-                        if (marksman || artillery) add(10, "Pression à distance")
-                        if (support) add(8, "Soutien de l'équipe")
-                    }
-
-                    ModeType.HEIST,
-                    ModeType.TAKEDOWN -> {
-                        if (damage) add(14, "Potentiel de dégâts sur l'objectif")
-                        if (tank) add(9, "Avancée sous pression")
-                        if (assassin) add(8, "Attaque rapide")
-                    }
-
-                    ModeType.HOT_ZONE,
-                    ModeType.HOLD_THE_TROPHY -> {
-                        if (controller) add(14, "Contrôle de la zone")
-                        if (tank) add(11, "Capacité à tenir la position")
-                        if (support) add(9, "Soutien des alliés")
-                    }
-
-                    ModeType.KNOCKOUT,
-                    ModeType.BOUNTY,
-                    ModeType.WIPEOUT,
-                    ModeType.LONE_STAR -> {
-                        if (marksman) add(13, "Efficace à distance")
-                        if (artillery) add(10, "Pression à longue portée")
-                        if (controller) add(9, "Contrôle des déplacements")
-                    }
-
-                    ModeType.DUELS -> {
-                        if (assassin) add(11, "Potentiel en duel")
-                        if (damage) add(10, "Capacité à éliminer rapidement")
-                        if (tank) add(8, "Résistance en combat")
-                    }
-
-                    ModeType.PAYLOAD,
-                    ModeType.SIEGE -> {
-                        if (tank) add(12, "Résistance pour accompagner l'objectif")
-                        if (controller) add(11, "Contrôle du parcours")
-                        if (damage) add(9, "Pression offensive")
-                    }
-
-                    ModeType.BIG_GAME,
-                    ModeType.BOSS_FIGHT,
-                    ModeType.ROBO_RUMBLE,
-                    ModeType.LAST_STAND -> {
-                        if (damage) add(13, "Potentiel de dégâts")
-                        if (support) add(10, "Soutien de l'équipe")
-                        if (tank) add(9, "Bonne résistance")
-                    }
-
-                    ModeType.HUNTERS -> {
-                        if (assassin) add(12, "Mobilité pour chasser")
-                        if (damage) add(10, "Capacité d'élimination")
-                        if (marksman) add(8, "Pression à distance")
-                    }
-
-                    ModeType.UNKNOWN -> {
-                        if (controller) add(8, "Profil polyvalent")
-                        if (damage) add(8, "Bon potentiel offensif")
-                        if (marksman) add(7, "Pression à distance")
-                        if (tank) add(6, "Résistance")
-                        if (support) add(6, "Soutien")
-                        if (assassin) add(6, "Mobilité offensive")
-                        if (artillery) add(6, "Pression de zone")
-                    }
-                }
-
-                // CAPACITES
-
-                if (healing) add(5, "Capacité de soin")
-                if (shield) add(4, "Capacité défensive")
-                if (control) add(4, "Capacité de contrôle")
-                if (mobility) add(3, "Capacité de mobilité")
-
-                // COMPLEMENTARITE DES ALLIES
-
-                if (allyRoles.isNotEmpty()) {
-
-                    val sameRole = allyRoles.count {
-                        it == role
-                    }
-
-                    if (sameRole == 0) {
-                        add(6, "Complète les rôles de l'équipe")
-                    } else if (sameRole >= 2) {
-                        strategicScore -= 5
-                        reasons.add("Rôle déjà très présent dans l'équipe")
-                    }
-
-                    if (support && allyRoles.none { it == "support" }) {
-                        add(3, "Apporte un soutien supplémentaire")
-                    }
-
-                    if (tank && allyRoles.none { it == "tank" }) {
-                        add(3, "Apporte une ligne de front")
-                    }
-                }
-
-                // EQUILIBRE FACE AUX ADVERSAIRES
-
-                if (enemyRoles.isNotEmpty()) {
-                    val differentRole = enemyRoles.none {
-                        it == role
-                    }
-
-                    if (differentRole) {
-                        add(2, "Diversifie les rôles de l'équipe")
-                    }
-                }
-
-                // SCORE STRATEGIQUE
-
-                val safeStrategicScore =
-                    strategicScore.coerceIn(0, 100)
-
-                // STATISTIQUES REELLES BRAWLPRO
-
-                val stats = statsByBrawler[normalize(candidate.name)]
-
-                val finalScore = if (
-                    stats != null &&
-                    stats.picks > 0
-                ) {
-
-                    val winRate = stats.winRate.coerceIn(0.0, 100.0)
-                    val starRate = stats.starPlayerRate.coerceIn(0.0, 100.0)
-
-                    // Le taux de victoire est prioritaire.
-                    val performanceScore =
-                        (winRate * 0.75) + (starRate * 0.25)
-
-                    // Plus il y a de sélections, plus les données pèsent.
-                    val confidence =
-                        stats.picks.toDouble() /
-                            (stats.picks.toDouble() + 5000.0)
-
-                    val statsWeight = 0.65 * confidence
-
-                    reasons.add(
-                        "BrawlPro : victoires ${"%.1f".format(Locale.FRANCE, winRate)} %"
-                    )
-                    reasons.add(
-                        "Joueur vedette : ${"%.1f".format(Locale.FRANCE, starRate)} %"
-                    )
-                    reasons.add(
-                        "Sélections : ${stats.picks}"
-                    )
-
-                    (
-                        safeStrategicScore * (1.0 - statsWeight) +
-                            performanceScore * statsWeight
-                    ).toInt().coerceIn(0, 100)
-
-                } else {
-                    reasons.add("Classement basé sur l'analyse stratégique")
-                    safeStrategicScore
-                }
-
-                if (mapName.isNotBlank()) {
-                    reasons.add("Carte détectée : $mapName")
-                } else {
-                    reasons.add("Analyse basée sur le mode de jeu")
-                }
-
-                CoachRecommendation(
-                    brawler = candidate,
-                    score = finalScore,
-                    reasons = reasons.distinct()
-                )
-            }
+        return recommendations
             .sortedWith(
-                compareByDescending<CoachRecommendation> {
-                    it.score
-                }.thenBy {
-                    it.brawler.name
-                }
+                compareByDescending<CoachRecommendation> { it.score }
+                    .thenBy { it.brawler.name }
             )
             .take(limit)
     }
