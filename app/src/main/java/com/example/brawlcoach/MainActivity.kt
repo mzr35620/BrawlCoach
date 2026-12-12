@@ -452,67 +452,88 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun loadBrawlData() {
+    
+private fun loadBrawlData() {
 
-        loadButton.isEnabled = false
-        loadButton.text = "CHARGEMENT..."
-        result.text = "Connexion à BrawlAPI..."
+    loadButton.isEnabled = false
+    loadButton.text = "CHARGEMENT..."
+    result.text = "Connexion à BrawlAPI..."
 
-        Thread {
+    Thread {
 
-            try {
+        try {
 
-                val brawlers = BrawlApi.getBrawlers()
-                val maps = BrawlApi.getMaps(this@MainActivity)
-                val modes = BrawlApi.getGameModes()
+            val brawlers = BrawlApi.getBrawlers()
+            val maps = BrawlApi.getMaps(this@MainActivity)
+            val modes = BrawlApi.getGameModes()
 
-                runOnUiThread {
+            // TEST : téléchargement des images de 5 cartes actives
+            val imagePreparation = MapReferenceImages.prepareAll(
+                this@MainActivity,
+                maps.filter { !it.disabled }.take(5)
+            )
 
-                    allBrawlers = brawlers
-                    allMaps = maps.filter { !it.disabled }
-                    allModes = modes.filter { !it.disabled }
+            runOnUiThread {
 
-                    BrawlModeMapStore.setReferences(
-                        newModes = allModes,
-                        newMaps = allMaps
-                    )
+                allBrawlers = brawlers
+                allMaps = maps.filter { !it.disabled }
+                allModes = modes.filter { !it.disabled }
 
-                    loadButton.isEnabled = true
-                    loadButton.text = "ACTUALISER LES DONNÉES"
+                BrawlModeMapStore.setReferences(
+                    newModes = allModes,
+                    newMaps = allMaps
+                )
 
-                    if (selectedMode.isNotBlank()) {
-                        lastRecommendationKey = ""
-                        recommendBrawlers()
+                loadButton.isEnabled = true
+                loadButton.text = "ACTUALISER LES DONNÉES"
 
-                        if (selectedMap.isNotBlank()) {
-                            loadMapStats(selectedMap)
-                        }
+                if (selectedMode.isNotBlank()) {
+                    lastRecommendationKey = ""
+                    recommendBrawlers()
+
+                    if (selectedMap.isNotBlank()) {
+                        loadMapStats(selectedMap)
+                    }
+                } else {
+                    result.text =
+                        "DONNÉES CHARGÉES !\n\n" +
+                        "Brawlers : ${allBrawlers.size}\n" +
+                        "Cartes : ${allMaps.size}\n" +
+                        "Modes : ${allModes.size}\n\n" +
+                        "Tu peux démarrer l'analyse de Brawl Stars."
+                }
+
+                val imageStatus =
+                    "\n\nTEST DES IMAGES DE CARTES\n" +
+                    "Téléchargées : ${imagePreparation.downloaded}\n" +
+                    "Déjà en cache : ${imagePreparation.alreadyCached}\n" +
+                    "Échecs : ${imagePreparation.failed.size}" +
+                    if (imagePreparation.failed.isNotEmpty()) {
+                        "\nCartes en échec : ${imagePreparation.failed.joinToString(", ")}"
                     } else {
-                        result.text =
-                            "DONNÉES CHARGÉES !\n\n" +
-                            "Brawlers : ${allBrawlers.size}\n" +
-                            "Cartes : ${allMaps.size}\n" +
-                            "Modes : ${allModes.size}\n\n" +
-                            "Tu peux démarrer l'analyse de Brawl Stars."
+                        ""
                     }
 
-                    renderDetectionJournal()
-                }
+                result.append(imageStatus)
 
-            } catch (e: Exception) {
-
-                runOnUiThread {
-
-                    loadButton.isEnabled = true
-                    loadButton.text = "RÉESSAYER"
-
-                    result.text =
-                        "Erreur BrawlAPI : ${e.message}"
-                }
+                renderDetectionJournal()
             }
 
-        }.start()
-    }
+        } catch (e: Exception) {
+
+            runOnUiThread {
+
+                loadButton.isEnabled = true
+                loadButton.text = "RÉESSAYER"
+
+                result.text =
+                    "Erreur BrawlAPI : ${e.message}"
+            }
+        }
+
+    }.start()
+}
+
 
     private fun normalizeMapSlug(value: String): String {
         return Normalizer.normalize(
