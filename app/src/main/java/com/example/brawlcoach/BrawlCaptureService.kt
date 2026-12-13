@@ -55,6 +55,9 @@ class BrawlCaptureService : Service() {
     @Volatile
     private var frameReceived = false
 
+    @Volatile
+    private var gridDiagnosticSent = false
+
     private var ocrInProgress = false
     private var lastOcrTime = 0L
 
@@ -202,6 +205,7 @@ class BrawlCaptureService : Service() {
         }
 
         frameReceived = false
+        gridDiagnosticSent = false
         captureActive = true
 
         synchronized(frameLock) {
@@ -298,7 +302,16 @@ class BrawlCaptureService : Service() {
                         return@execute
                     }
 
-                    // NOUVEAU MOTEUR D'ANALYSE CIBLÉ
+                    // DIAGNOSTIC DE LA GRILLE : UNE SEULE FOIS
+                    val gridReport =
+                        if (!gridDiagnosticSent) {
+                            gridDiagnosticSent = true
+
+                            DraftGridDetector.debugReport(bitmap)
+                        } else {
+                            ""
+                        }
+
                     BrawlVisualAnalyzer.analyze(bitmap) { detection ->
 
                         try {
@@ -321,11 +334,19 @@ class BrawlCaptureService : Service() {
                                         "Analyse effectuée. Mode et carte non reconnus."
                                 }
 
+                                val diagnosticText =
+                                    if (gridReport.isNotBlank()) {
+                                        "\n\n$gridReport"
+                                    } else {
+                                        ""
+                                    }
+
                                 sendStatus(
-                                    message = message,
+                                    message = message + diagnosticText,
                                     mode = mode,
                                     map = map,
-                                    detectedText = detection.detectedText
+                                    detectedText =
+                                        detection.detectedText + diagnosticText
                                 )
                             }
 
