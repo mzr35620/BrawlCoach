@@ -57,6 +57,9 @@ class MainActivity : Activity() {
             val status = intent.getStringExtra(
                 BrawlCaptureService.EXTRA_STATUS
             ) ?: "Analyse en cours..."
+            val detectedText = intent.getStringExtra(
+    BrawlCaptureService.EXTRA_DETECTED_TEXT
+) ?: ""
 
             val detection = BrawlModeMapStore.latestDetection
 
@@ -94,6 +97,7 @@ class MainActivity : Activity() {
                 result.text =
                     "BRAWL COACH\n\n" +
                     "$status\n\n" +
+"$detectedText\n\n" +
                     "Mode : ${selectedMode.ifBlank { "En attente" }}\n" +
                     "Carte : ${selectedMap.ifBlank { "Non reconnue" }}\n\n" +
                     if (allBrawlers.isEmpty()) {
