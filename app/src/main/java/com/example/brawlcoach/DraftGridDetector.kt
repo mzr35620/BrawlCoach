@@ -22,13 +22,12 @@ object DraftGridDetector {
         val top: Float,
         val cellWidth: Float,
         val cellHeight: Float,
-        val horizontalGap: Float,
-        val verticalGap: Float,
+        val gapX: Float,
+        val gapY: Float,
         val rows: Int,
         val columns: Int
     )
 
-    // Repères initiaux tirés de la capture de draft fournie.
     private val grids = listOf(
 
         GridSpec(
@@ -37,8 +36,8 @@ object DraftGridDetector {
             top = 145f,
             cellWidth = 140f,
             cellHeight = 99f,
-            horizontalGap = 5f,
-            verticalGap = 3f,
+            gapX = 5f,
+            gapY = 3f,
             rows = 6,
             columns = 3
         ),
@@ -49,8 +48,8 @@ object DraftGridDetector {
             top = 145f,
             cellWidth = 142f,
             cellHeight = 99f,
-            horizontalGap = 5f,
-            verticalGap = 3f,
+            gapX = 5f,
+            gapY = 3f,
             rows = 6,
             columns = 2
         ),
@@ -61,8 +60,8 @@ object DraftGridDetector {
             top = 145f,
             cellWidth = 136f,
             cellHeight = 99f,
-            horizontalGap = 5f,
-            verticalGap = 3f,
+            gapX = 5f,
+            gapY = 3f,
             rows = 6,
             columns = 2
         )
@@ -88,33 +87,33 @@ object DraftGridDetector {
 
                 for (column in 0 until grid.columns) {
 
-                    val left =
+                    val left = (
                         grid.left +
-                        column * (grid.cellWidth + grid.horizontalGap)
+                        column * (grid.cellWidth + grid.gapX)
+                    ) * scaleX
 
-                    val top =
+                    val top = (
                         grid.top +
-                        row * (grid.cellHeight + grid.verticalGap)
+                        row * (grid.cellHeight + grid.gapY)
+                    ) * scaleY
 
-                    val rect = Rect(
-                        (left * scaleX).toInt(),
-                        (top * scaleY).toInt(),
-                        ((left + grid.cellWidth) * scaleX).toInt(),
-                        ((top + grid.cellHeight) * scaleY).toInt()
+                    val right = left + grid.cellWidth * scaleX
+                    val bottom = top + grid.cellHeight * scaleY
+
+                    val bounds = Rect(
+                        left.toInt(),
+                        top.toInt(),
+                        right.toInt().coerceAtMost(bitmap.width),
+                        bottom.toInt().coerceAtMost(bitmap.height)
                     )
 
-                    rect.left = rect.left.coerceIn(0, bitmap.width)
-                    rect.top = rect.top.coerceIn(0, bitmap.height)
-                    rect.right = rect.right.coerceIn(0, bitmap.width)
-                    rect.bottom = rect.bottom.coerceIn(0, bitmap.height)
-
-                    if (rect.width() > 0 && rect.height() > 0) {
+                    if (bounds.width() > 0 && bounds.height() > 0) {
                         cells.add(
                             DraftGridCell(
                                 regionName = grid.name,
                                 row = row,
                                 column = column,
-                                bounds = rect
+                                bounds = bounds
                             )
                         )
                     }
@@ -132,23 +131,50 @@ object DraftGridDetector {
 
         if (bitmap.isRecycled) return null
 
-        val rect = Rect(cell.bounds)
+        val bounds = Rect(cell.bounds)
 
-        rect.left = rect.left.coerceIn(0, bitmap.width)
-        rect.top = rect.top.coerceIn(0, bitmap.height)
-        rect.right = rect.right.coerceIn(0, bitmap.width)
-        rect.bottom = rect.bottom.coerceIn(0, bitmap.height)
+        bounds.left = bounds.left.coerceAtLeast(0)
+        bounds.top = bounds.top.coerceAtLeast(0)
+        bounds.right = bounds.right.coerceAtMost(bitmap.width)
+        bounds.bottom = bounds.bottom.coerceAtMost(bitmap.height)
 
-        if (rect.width() <= 0 || rect.height() <= 0) {
+        if (bounds.width() <= 0 || bounds.height() <= 0) {
             return null
         }
 
         return Bitmap.createBitmap(
             bitmap,
-            rect.left,
-            rect.top,
-            rect.width(),
-            rect.height()
+            bounds.left,
+            bounds.top,
+            bounds.width(),
+            bounds.height()
         )
+    }
+
+    fun debugReport(bitmap: Bitmap): String {
+
+        val cells = detectCells(bitmap)
+
+        val report = StringBuilder()
+
+        report.append("DIAGNOSTIC DE LA GRILLE\n\n")
+        report.append("Image : ${bitmap.width} × ${bitmap.height}\n")
+        report.append("Cases calculées : ${cells.size}\n\n")
+
+        cells.groupBy { it.regionName }.forEach { (region, items) ->
+            report.append("$region : ${items.size} cases\n")
+        }
+
+        report.append("\nPREMIÈRE CASE :\n")
+
+        cells.firstOrNull()?.let {
+            report.append("X=${it.bounds.left}, Y=${it.bounds.top}\n")
+            report.append(
+                "Largeur=${it.bounds.width()}, " +
+                "Hauteur=${it.bounds.height()}"
+            )
+        }
+
+        return report.toString()
     }
 }
