@@ -475,7 +475,7 @@ private fun loadBrawlData() {
 
             val brawlerImagePreparation = BrawlerReferenceImages.prepareAll(
     this@MainActivity,
-    brawlers.take(5)
+                brawlers
 )
 
             runOnUiThread {
