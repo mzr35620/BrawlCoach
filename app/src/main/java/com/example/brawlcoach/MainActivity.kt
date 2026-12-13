@@ -473,6 +473,11 @@ private fun loadBrawlData() {
                 maps.filter { !it.disabled }.take(5)
             )
 
+            val brawlerImagePreparation = BrawlerReferenceImages.prepareAll(
+    this@MainActivity,
+    brawlers.take(5)
+)
+
             runOnUiThread {
 
                 allBrawlers = brawlers
@@ -516,7 +521,14 @@ private fun loadBrawlData() {
 
                 result.append(imageStatus)
 
-                renderDetectionJournal()
+result.append(
+    "\n\nTEST DES PORTRAITS BRAWLERS\n" +
+    "Téléchargés : ${brawlerImagePreparation.downloaded}\n" +
+    "Déjà en cache : ${brawlerImagePreparation.alreadyCached}\n" +
+    "Échecs : ${brawlerImagePreparation.failed.size}"
+)
+
+renderDetectionJournal()
             }
 
         } catch (e: Exception) {
