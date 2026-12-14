@@ -22,6 +22,8 @@ import android.os.IBinder
 import android.os.SystemClock
 import android.util.DisplayMetrics
 import android.view.WindowManager
+import java.io.File
+import java.io.FileOutputStream
 import java.nio.ByteBuffer
 import java.util.concurrent.Executors
 
@@ -38,6 +40,7 @@ class BrawlCaptureService : Service() {
         const val EXTRA_MODE = "detected_mode"
         const val EXTRA_MAP = "detected_map"
         const val EXTRA_DETECTED_TEXT = "detected_text"
+        const val EXTRA_GRID_IMAGE_PATH = "grid_image_path"
 
         private const val CHANNEL_ID = "brawl_capture"
         private const val NOTIFICATION_ID = 2002
@@ -72,7 +75,8 @@ class BrawlCaptureService : Service() {
         message: String,
         mode: String? = null,
         map: String? = null,
-        detectedText: String? = null
+        detectedText: String? = null,
+        gridImagePath: String? = null
     ) {
         val intent = Intent(ACTION_STATUS).apply {
             setPackage(packageName)
@@ -80,6 +84,7 @@ class BrawlCaptureService : Service() {
             putExtra(EXTRA_MODE, mode ?: "")
             putExtra(EXTRA_MAP, map ?: "")
             putExtra(EXTRA_DETECTED_TEXT, detectedText ?: "")
+            putExtra(EXTRA_GRID_IMAGE_PATH, gridImagePath ?: "")
         }
 
         sendBroadcast(intent)
@@ -291,6 +296,38 @@ class BrawlCaptureService : Service() {
         }
     }
 
+    private fun saveGridDebugImage(bitmap: Bitmap): String? {
+
+        var overlay: Bitmap? = null
+
+        return try {
+            overlay = DraftGridDetector.drawDebugOverlay(bitmap)
+
+            val file = File(cacheDir, "draft_grid_debug.png")
+
+            FileOutputStream(file).use { output ->
+                overlay.compress(
+                    Bitmap.CompressFormat.PNG,
+                    100,
+                    output
+                )
+            }
+
+            file.absolutePath
+
+        } catch (e: Exception) {
+            null
+
+        } finally {
+            if (overlay != null &&
+                overlay !== bitmap &&
+                !overlay.isRecycled
+            ) {
+                overlay.recycle()
+            }
+        }
+    }
+
     private fun analyzeFrame(bitmap: Bitmap) {
 
         try {
@@ -302,11 +339,16 @@ class BrawlCaptureService : Service() {
                         return@execute
                     }
 
-                    // DIAGNOSTIC DE LA GRILLE : UNE SEULE FOIS
-                    val gridReport =
+                    val gridImagePath =
                         if (!gridDiagnosticSent) {
                             gridDiagnosticSent = true
+                            saveGridDebugImage(bitmap)
+                        } else {
+                            null
+                        }
 
+                    val gridReport =
+                        if (gridImagePath != null) {
                             DraftGridDetector.debugReport(bitmap)
                         } else {
                             ""
@@ -346,7 +388,8 @@ class BrawlCaptureService : Service() {
                                     mode = mode,
                                     map = map,
                                     detectedText =
-                                        detection.detectedText + diagnosticText
+                                        detection.detectedText + diagnosticText,
+                                    gridImagePath = gridImagePath
                                 )
                             }
 
