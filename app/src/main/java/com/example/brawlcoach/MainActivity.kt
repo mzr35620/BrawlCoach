@@ -315,88 +315,73 @@ class MainActivity : Activity() {
     }
     private var gridDiagnosticText = ""
 
-    private fun renderDetectionJournal() {
+    
+private fun renderDetectionJournal() {
 
-        if (!::diagnosticView.isInitialized) {
-            return
-        }
+    if (!::diagnosticView.isInitialized) {
+        return
+    }
 
-        val history = BrawlModeMapStore.getHistory()
-        val latest = BrawlModeMapStore.latestDetection
+    val history = BrawlModeMapStore.getHistory()
+    val latest = BrawlModeMapStore.latestDetection
 
-        diagnosticView.text = buildString if (gridDiagnosticText.isNotBlank()) {
-    append("\n\nDIAGNOSTIC DE LA GRILLE\n")
-    append(gridDiagnosticText)
-        } {
+    diagnosticView.text = buildString {
 
-            append("JOURNAL DE DÉTECTION\n")
-            append("==============================\n\n")
+        append("JOURNAL DE DÉTECTION\n")
+        append("==============================\n\n")
 
-            if (latest == null || history.isEmpty()) {
+        if (latest == null || history.isEmpty()) {
 
-                append("Aucune détection enregistrée.\n\n")
-                append("Démarre l'analyse pour commencer.")
+            append("Aucune détection enregistrée.\n\n")
+            append("Démarre l'analyse pour commencer.")
 
-            } else {
+        } else {
 
-                append("DERNIÈRE DÉTECTION\n\n")
+            append("DERNIÈRE DÉTECTION\n\n")
+
+            append("Mode : ${latest.modeName ?: "Non reconnu"}\n")
+            append("Carte : ${latest.mapName ?: "Non reconnue"}\n\n")
+
+            append("TEXTE LU PAR L'OCR\n\n")
+
+            append(
+                latest.detectedText
+                    .take(1500)
+                    .ifBlank { "Aucun texte OCR détecté." }
+            )
+
+            append("\n\n")
+            append("==============================\n")
+            append("HISTORIQUE DES ANALYSES\n\n")
+
+            history.forEachIndexed { index, detection ->
+
+                append("Analyse ${index + 1}\n")
+                append("Mode : ${detection.modeName ?: "Non reconnu"}\n")
+                append("Carte : ${detection.mapName ?: "Non reconnue"}\n")
 
                 append(
-                    "Mode : ${
-                        latest.modeName ?: "Non reconnu"
+                    "OCR : ${
+                        detection.detectedText
+                            .take(350)
+                            .ifBlank { "Aucun texte" }
                     }\n"
                 )
 
-                append(
-                    "Carte : ${
-                        latest.mapName ?: "Non reconnue"
-                    }\n\n"
-                )
-
-                append("TEXTE LU PAR L'OCR\n\n")
-
-                append(
-                    latest.detectedText
-                        .take(1500)
-                        .ifBlank { "Aucun texte OCR détecté." }
-                )
-
-                append("\n\n")
-                append("==============================\n")
-                append("HISTORIQUE DES ANALYSES\n\n")
-
-                history.forEachIndexed { index, detection ->
-
-                    append("Analyse ${index + 1}\n")
-
-                    append(
-                        "Mode : ${
-                            detection.modeName ?: "Non reconnu"
-                        }\n"
-                    )
-
-                    append(
-                        "Carte : ${
-                            detection.mapName ?: "Non reconnue"
-                        }\n"
-                    )
-
-                    append(
-                        "OCR : ${
-                            detection.detectedText
-                                .take(350)
-                                .ifBlank { "Aucun texte" }
-                        }\n"
-                    )
-
-                    append("------------------------------\n")
-                }
-
-                append("\n")
-                append("${history.size} analyse(s) conservée(s).")
+                append("------------------------------\n")
             }
+
+            append("\n")
+            append("${history.size} analyse(s) conservée(s).")
+        }
+
+        if (gridDiagnosticText.isNotBlank()) {
+            append("\n\nDIAGNOSTIC DE LA GRILLE\n")
+            append(gridDiagnosticText)
         }
     }
+}
+
 
     private fun createCaptureIntent(): Intent? {
 
