@@ -60,6 +60,13 @@ class MainActivity : Activity() {
             val detectedText = intent.getStringExtra(
     BrawlCaptureService.EXTRA_DETECTED_TEXT
 ) ?: ""
+            gridDiagnosticText = if (
+    detectedText.contains("DIAGNOSTIC DE LA GRILLE")
+) {
+    detectedText.substringAfter("DIAGNOSTIC DE LA GRILLE")
+} else {
+    ""
+            }
 
             val detection = BrawlModeMapStore.latestDetection
 
@@ -306,6 +313,7 @@ class MainActivity : Activity() {
 
         renderDetectionJournal()
     }
+    private var gridDiagnosticText = ""
 
     private fun renderDetectionJournal() {
 
@@ -316,7 +324,10 @@ class MainActivity : Activity() {
         val history = BrawlModeMapStore.getHistory()
         val latest = BrawlModeMapStore.latestDetection
 
-        diagnosticView.text = buildString {
+        diagnosticView.text = buildString if (gridDiagnosticText.isNotBlank()) {
+    append("\n\nDIAGNOSTIC DE LA GRILLE\n")
+    append(gridDiagnosticText)
+        } {
 
             append("JOURNAL DE DÉTECTION\n")
             append("==============================\n\n")
