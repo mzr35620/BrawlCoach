@@ -1,5 +1,8 @@
 
 package com.example.brawlcoach
+import android.graphics.BitmapFactory
+import android.view.View
+import android.widget.ImageView
 import android.app.Activity
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -25,6 +28,7 @@ class MainActivity : Activity() {
 
     private lateinit var result: TextView
     private lateinit var diagnosticView: TextView
+    private lateinit var gridImageView: ImageView
     private lateinit var loadButton: Button
     private lateinit var captureButton: Button
     private lateinit var statsButton: Button
@@ -60,6 +64,18 @@ class MainActivity : Activity() {
             val detectedText = intent.getStringExtra(
     BrawlCaptureService.EXTRA_DETECTED_TEXT
 ) ?: ""
+            val gridImagePath = intent.getStringExtra(
+    BrawlCaptureService.EXTRA_GRID_IMAGE_PATH
+) ?: ""
+
+if (gridImagePath.isNotBlank()) {
+    val bitmap = BitmapFactory.decodeFile(gridImagePath)
+
+    if (bitmap != null) {
+        gridImageView.setImageBitmap(bitmap)
+        gridImageView.visibility = View.VISIBLE
+    }
+}
             if (detectedText.contains("DIAGNOSTIC DE LA GRILLE")) {
     gridDiagnosticText =
         detectedText.substringAfter("DIAGNOSTIC DE LA GRILLE")
@@ -225,6 +241,13 @@ class MainActivity : Activity() {
             setPadding(16, 20, 16, 20)
             setBackgroundColor(Color.rgb(31, 41, 55))
         }
+        gridImageView = ImageView(this).apply {
+    visibility = View.GONE
+    adjustViewBounds = true
+    scaleType = ImageView.ScaleType.FIT_CENTER
+    setBackgroundColor(Color.BLACK)
+    setPadding(4, 4, 4, 4)
+        }
 
         content.addView(title)
         content.addView(subtitle)
@@ -233,7 +256,8 @@ class MainActivity : Activity() {
         content.addView(loadButton)
         content.addView(statsButton)
         content.addView(result)
-        content.addView(diagnosticView)
+content.addView(gridImageView)
+content.addView(diagnosticView)
 
         val scrollView = ScrollView(this)
         scrollView.addView(content)
