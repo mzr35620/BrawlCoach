@@ -2,6 +2,9 @@
 package com.example.brawlcoach
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.Rect
 
 data class DraftGridCell(
@@ -29,118 +32,54 @@ object DraftGridDetector {
     )
 
     private val grids = listOf(
-
-        GridSpec(
-            name = "CENTRALE",
-            left = 694f,
-            top = 145f,
-            cellWidth = 140f,
-            cellHeight = 99f,
-            gapX = 5f,
-            gapY = 3f,
-            rows = 6,
-            columns = 3
-        ),
-
-        GridSpec(
-            name = "TIR_ELITE",
-            left = 1300f,
-            top = 145f,
-            cellWidth = 142f,
-            cellHeight = 99f,
-            gapX = 5f,
-            gapY = 3f,
-            rows = 6,
-            columns = 2
-        ),
-
-        GridSpec(
-            name = "ARTILLERIE",
-            left = 1617f,
-            top = 145f,
-            cellWidth = 136f,
-            cellHeight = 99f,
-            gapX = 5f,
-            gapY = 3f,
-            rows = 6,
-            columns = 2
-        )
+        GridSpec("CENTRALE", 694f, 145f, 140f, 99f, 5f, 3f, 6, 3),
+        GridSpec("TIR_ELITE", 1300f, 145f, 142f, 99f, 5f, 3f, 6, 2),
+        GridSpec("ARTILLERIE", 1617f, 145f, 136f, 99f, 5f, 3f, 6, 2)
     )
 
     fun detectCells(bitmap: Bitmap): List<DraftGridCell> {
-
-        if (bitmap.isRecycled ||
-            bitmap.width <= 0 ||
-            bitmap.height <= 0
-        ) {
+        if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) {
             return emptyList()
         }
 
         val scaleX = bitmap.width / REF_WIDTH
         val scaleY = bitmap.height / REF_HEIGHT
-
         val cells = mutableListOf<DraftGridCell>()
 
         for (grid in grids) {
-
             for (row in 0 until grid.rows) {
-
                 for (column in 0 until grid.columns) {
-
-                    val left = (
-                        grid.left +
-                        column * (grid.cellWidth + grid.gapX)
-                    ) * scaleX
-
-                    val top = (
-                        grid.top +
-                        row * (grid.cellHeight + grid.gapY)
-                    ) * scaleY
-
+                    val left = (grid.left + column * (grid.cellWidth + grid.gapX)) * scaleX
+                    val top = (grid.top + row * (grid.cellHeight + grid.gapY)) * scaleY
                     val right = left + grid.cellWidth * scaleX
                     val bottom = top + grid.cellHeight * scaleY
 
                     val bounds = Rect(
-                        left.toInt(),
-                        top.toInt(),
-                        right.toInt().coerceAtMost(bitmap.width),
-                        bottom.toInt().coerceAtMost(bitmap.height)
+                        left.toInt().coerceIn(0, bitmap.width),
+                        top.toInt().coerceIn(0, bitmap.height),
+                        right.toInt().coerceIn(0, bitmap.width),
+                        bottom.toInt().coerceIn(0, bitmap.height)
                     )
 
                     if (bounds.width() > 0 && bounds.height() > 0) {
-                        cells.add(
-                            DraftGridCell(
-                                regionName = grid.name,
-                                row = row,
-                                column = column,
-                                bounds = bounds
-                            )
-                        )
+                        cells.add(DraftGridCell(grid.name, row, column, bounds))
                     }
                 }
             }
         }
-
         return cells
     }
 
-    fun cropCell(
-        bitmap: Bitmap,
-        cell: DraftGridCell
-    ): Bitmap? {
-
+    fun cropCell(bitmap: Bitmap, cell: DraftGridCell): Bitmap? {
         if (bitmap.isRecycled) return null
 
         val bounds = Rect(cell.bounds)
-
         bounds.left = bounds.left.coerceAtLeast(0)
         bounds.top = bounds.top.coerceAtLeast(0)
         bounds.right = bounds.right.coerceAtMost(bitmap.width)
         bounds.bottom = bounds.bottom.coerceAtMost(bitmap.height)
 
-        if (bounds.width() <= 0 || bounds.height() <= 0) {
-            return null
-        }
+        if (bounds.width() <= 0 || bounds.height() <= 0) return null
 
         return Bitmap.createBitmap(
             bitmap,
@@ -151,10 +90,41 @@ object DraftGridDetector {
         )
     }
 
+    fun drawDebugOverlay(bitmap: Bitmap): Bitmap {
+        if (bitmap.isRecycled) return bitmap
+
+        val output = bitmap.copy(Bitmap.Config.ARGB_8888, true)
+            ?: return bitmap
+
+        val canvas = Canvas(output)
+
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.RED
+            style = Paint.Style.STROKE
+            strokeWidth = (bitmap.width / 600f).coerceAtLeast(3f)
+        }
+
+        val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.YELLOW
+            textSize = (bitmap.width / 65f).coerceAtLeast(18f)
+            style = Paint.Style.FILL
+        }
+
+        for (cell in detectCells(bitmap)) {
+            canvas.drawRect(cell.bounds, paint)
+            canvas.drawText(
+                "${cell.regionName} ${cell.row + 1}-${cell.column + 1}",
+                cell.bounds.left.toFloat() + 4f,
+                cell.bounds.top.toFloat() + textPaint.textSize,
+                textPaint
+            )
+        }
+
+        return output
+    }
+
     fun debugReport(bitmap: Bitmap): String {
-
         val cells = detectCells(bitmap)
-
         val report = StringBuilder()
 
         report.append("DIAGNOSTIC DE LA GRILLE\n\n")
@@ -166,12 +136,10 @@ object DraftGridDetector {
         }
 
         report.append("\nPREMIÈRE CASE :\n")
-
         cells.firstOrNull()?.let {
             report.append("X=${it.bounds.left}, Y=${it.bounds.top}\n")
             report.append(
-                "Largeur=${it.bounds.width()}, " +
-                "Hauteur=${it.bounds.height()}"
+                "Largeur=${it.bounds.width()}, Hauteur=${it.bounds.height()}"
             )
         }
 
