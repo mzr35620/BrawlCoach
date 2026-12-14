@@ -60,12 +60,9 @@ class MainActivity : Activity() {
             val detectedText = intent.getStringExtra(
     BrawlCaptureService.EXTRA_DETECTED_TEXT
 ) ?: ""
-            gridDiagnosticText = if (
-    detectedText.contains("DIAGNOSTIC DE LA GRILLE")
-) {
-    detectedText.substringAfter("DIAGNOSTIC DE LA GRILLE")
-} else {
-    ""
+            if (detectedText.contains("DIAGNOSTIC DE LA GRILLE")) {
+    gridDiagnosticText =
+        detectedText.substringAfter("DIAGNOSTIC DE LA GRILLE")
             }
 
             val detection = BrawlModeMapStore.latestDetection
