@@ -63,6 +63,7 @@ class BrawlCaptureService : Service() {
 
     private var ocrInProgress = false
     private var lastOcrTime = 0L
+    private var captureStartTime = 0L
 
     private val frameLock = Any()
 
@@ -210,8 +211,9 @@ class BrawlCaptureService : Service() {
         }
 
         frameReceived = false
-        gridDiagnosticSent = false
-        captureActive = true
+gridDiagnosticSent = false
+captureStartTime = SystemClock.elapsedRealtime()
+captureActive = true
 
         synchronized(frameLock) {
             ocrInProgress = false
@@ -340,12 +342,17 @@ class BrawlCaptureService : Service() {
                     }
 
                     val gridImagePath =
-                        if (!gridDiagnosticSent) {
-                            gridDiagnosticSent = true
-                            saveGridDebugImage(bitmap)
-                        } else {
-                            null
-                        }
+    if (
+        !gridDiagnosticSent &&
+        SystemClock.elapsedRealtime() - captureStartTime >= 3000L &&
+        hasVisualContent(bitmap)
+    ) {
+        saveGridDebugImage(bitmap)?.also {
+            gridDiagnosticSent = true
+        }
+    } else {
+        null
+    }
 
                     val gridReport =
                         if (gridImagePath != null) {
@@ -419,6 +426,7 @@ class BrawlCaptureService : Service() {
             }
         }
     }
+    hasVisualContent(bitmap)
 
     private fun imageToBitmap(image: Image): Bitmap? {
 
