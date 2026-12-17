@@ -426,7 +426,42 @@ captureActive = true
             }
         }
     }
-    hasVisualContent(bitmap)
+    private fun hasVisualContent(bitmap: Bitmap): Boolean {
+
+    val colors = HashSet<Int>()
+
+    val stepX = (bitmap.width / 20).coerceAtLeast(1)
+    val stepY = (bitmap.height / 12).coerceAtLeast(1)
+
+    var y = 0
+
+    while (y < bitmap.height) {
+        var x = 0
+
+        while (x < bitmap.width) {
+            val pixel = bitmap.getPixel(x, y)
+
+            val r = (pixel shr 16) and 0xFF
+            val g = (pixel shr 8) and 0xFF
+            val b = pixel and 0xFF
+
+            val colorKey =
+                ((r / 32) shl 8) or
+                ((g / 32) shl 4) or
+                (b / 32)
+
+            colors.add(colorKey)
+
+            if (colors.size >= 12) return true
+
+            x += stepX
+        }
+
+        y += stepY
+    }
+
+    return false
+    }
 
     private fun imageToBitmap(image: Image): Bitmap? {
 
