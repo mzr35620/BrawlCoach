@@ -741,6 +741,76 @@ renderDetectionJournal()
 
         }.start()
     }
+    private fun analyzeBrawlerImages(imagePath: String) {
+
+    if (allBrawlers.isEmpty()) {
+        visualRecognitionView.text =
+            "En attente des données BrawlAPI."
+        return
+    }
+
+    visualRecognitionView.text =
+        "ANALYSE VISUELLE EN COURS..."
+
+    Thread {
+
+        val bitmap = BitmapFactory.decodeFile(imagePath)
+
+        if (bitmap == null) {
+            runOnUiThread {
+                visualRecognitionView.text =
+                    "Impossible de lire l'image capturée."
+            }
+            return@Thread
+        }
+
+        val recognitions = try {
+            DraftRecognitionEngine.analyze(
+                context = this,
+                bitmap = bitmap,
+                brawlers = allBrawlers,
+                minimumSimilarity = 70
+            )
+        } finally {
+            bitmap.recycle()
+        }
+
+        runOnUiThread {
+
+            visualRecognitionView.text = buildString {
+
+                append("RECONNAISSANCE VISUELLE\n\n")
+
+                if (recognitions.isEmpty()) {
+                    append("Aucun Brawler reconnu.\n")
+                    append("Les zones de détection devront être ajustées.")
+                } else {
+
+                    recognitions.forEach { recognition ->
+
+                        append("${recognition.cell.regionName} ")
+                        append(
+                            "- ligne ${recognition.cell.row + 1}, "
+                        )
+                        append(
+                            "colonne ${recognition.cell.column + 1}\n"
+                        )
+
+                        recognition.matches.forEach { match ->
+                            append(
+                                "${match.brawler.name} : " +
+                                "${match.similarityPercent}%\n"
+                            )
+                        }
+
+                        append("\n")
+                    }
+                }
+            }
+        }
+
+    }.start()
+    }
 
     private fun recommendBrawlers() {
 
