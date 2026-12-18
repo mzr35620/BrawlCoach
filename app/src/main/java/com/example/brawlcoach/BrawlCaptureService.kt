@@ -41,10 +41,10 @@ class BrawlCaptureService : Service() {
         const val EXTRA_MAP = "detected_map"
         const val EXTRA_DETECTED_TEXT = "detected_text"
         const val EXTRA_GRID_IMAGE_PATH = "grid_image_path"
+        const val EXTRA_CLEAN_IMAGE_PATH = "clean_image_path"
 
         private const val CHANNEL_ID = "brawl_capture"
         private const val NOTIFICATION_ID = 2002
-
         private const val OCR_INTERVAL_MS = 1000L
     }
 
@@ -77,7 +77,8 @@ class BrawlCaptureService : Service() {
         mode: String? = null,
         map: String? = null,
         detectedText: String? = null,
-        gridImagePath: String? = null
+        gridImagePath: String? = null,
+        cleanImagePath: String? = null
     ) {
         val intent = Intent(ACTION_STATUS).apply {
             setPackage(packageName)
@@ -86,6 +87,7 @@ class BrawlCaptureService : Service() {
             putExtra(EXTRA_MAP, map ?: "")
             putExtra(EXTRA_DETECTED_TEXT, detectedText ?: "")
             putExtra(EXTRA_GRID_IMAGE_PATH, gridImagePath ?: "")
+            putExtra(EXTRA_CLEAN_IMAGE_PATH, cleanImagePath ?: "")
         }
 
         sendBroadcast(intent)
@@ -211,9 +213,9 @@ class BrawlCaptureService : Service() {
         }
 
         frameReceived = false
-gridDiagnosticSent = false
-captureStartTime = SystemClock.elapsedRealtime()
-captureActive = true
+        gridDiagnosticSent = false
+        captureStartTime = SystemClock.elapsedRealtime()
+        captureActive = true
 
         synchronized(frameLock) {
             ocrInProgress = false
@@ -330,6 +332,25 @@ captureActive = true
         }
     }
 
+    private fun saveCleanGridImage(bitmap: Bitmap): String? {
+        return try {
+            val file = File(cacheDir, "draft_grid_clean.png")
+
+            FileOutputStream(file).use { output ->
+                bitmap.compress(
+                    Bitmap.CompressFormat.PNG,
+                    100,
+                    output
+                )
+            }
+
+            file.absolutePath
+
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     private fun analyzeFrame(bitmap: Bitmap) {
 
         try {
@@ -341,18 +362,26 @@ captureActive = true
                         return@execute
                     }
 
-                    val gridImagePath =
-    if (
-        !gridDiagnosticSent &&
-        SystemClock.elapsedRealtime() - captureStartTime >= 3000L &&
-        hasVisualContent(bitmap)
-    ) {
-        saveGridDebugImage(bitmap)?.also {
-            gridDiagnosticSent = true
-        }
-    } else {
-        null
-    }
+                    val cleanImagePath: String?
+                    val gridImagePath: String?
+
+                    if (
+                        !gridDiagnosticSent &&
+                        SystemClock.elapsedRealtime() - captureStartTime >= 3000L &&
+                        hasVisualContent(bitmap)
+                    ) {
+                        cleanImagePath = saveCleanGridImage(bitmap)
+                        gridImagePath = saveGridDebugImage(bitmap)
+
+                        if (cleanImagePath != null &&
+                            gridImagePath != null
+                        ) {
+                            gridDiagnosticSent = true
+                        }
+                    } else {
+                        cleanImagePath = null
+                        gridImagePath = null
+                    }
 
                     val gridReport =
                         if (gridImagePath != null) {
@@ -396,7 +425,8 @@ captureActive = true
                                     map = map,
                                     detectedText =
                                         detection.detectedText + diagnosticText,
-                                    gridImagePath = gridImagePath
+                                    gridImagePath = gridImagePath,
+                                    cleanImagePath = cleanImagePath
                                 )
                             }
 
@@ -426,41 +456,42 @@ captureActive = true
             }
         }
     }
+
     private fun hasVisualContent(bitmap: Bitmap): Boolean {
 
-    val colors = HashSet<Int>()
+        val colors = HashSet<Int>()
 
-    val stepX = (bitmap.width / 20).coerceAtLeast(1)
-    val stepY = (bitmap.height / 12).coerceAtLeast(1)
+        val stepX = (bitmap.width / 20).coerceAtLeast(1)
+        val stepY = (bitmap.height / 12).coerceAtLeast(1)
 
-    var y = 0
+        var y = 0
 
-    while (y < bitmap.height) {
-        var x = 0
+        while (y < bitmap.height) {
+            var x = 0
 
-        while (x < bitmap.width) {
-            val pixel = bitmap.getPixel(x, y)
+            while (x < bitmap.width) {
+                val pixel = bitmap.getPixel(x, y)
 
-            val r = (pixel shr 16) and 0xFF
-            val g = (pixel shr 8) and 0xFF
-            val b = pixel and 0xFF
+                val r = (pixel shr 16) and 0xFF
+                val g = (pixel shr 8) and 0xFF
+                val b = pixel and 0xFF
 
-            val colorKey =
-                ((r / 32) shl 8) or
-                ((g / 32) shl 4) or
-                (b / 32)
+                val colorKey =
+                    ((r / 32) shl 8) or
+                    ((g / 32) shl 4) or
+                    (b / 32)
 
-            colors.add(colorKey)
+                colors.add(colorKey)
 
-            if (colors.size >= 12) return true
+                if (colors.size >= 12) return true
 
-            x += stepX
+                x += stepX
+            }
+
+            y += stepY
         }
 
-        y += stepY
-    }
-
-    return false
+        return false
     }
 
     private fun imageToBitmap(image: Image): Bitmap? {
