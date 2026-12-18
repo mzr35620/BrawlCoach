@@ -266,6 +266,14 @@ if (cleanImagePath.isNotBlank() && allBrawlers.isNotEmpty()) {
         content.addView(result)
 content.addView(gridImageView)
 content.addView(diagnosticView)
+visualRecognitionView = TextView(this).apply {
+    text = "RECONNAISSANCE VISUELLE\nEn attente de l'analyse..."
+    textSize = 14f
+    setTextColor(Color.WHITE)
+    setPadding(16, 16, 16, 16)
+}
+
+content.addView(visualRecognitionView)
 
         val scrollView = ScrollView(this)
         scrollView.addView(content)
