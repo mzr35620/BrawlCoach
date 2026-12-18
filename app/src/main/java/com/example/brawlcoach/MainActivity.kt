@@ -25,6 +25,7 @@ import java.text.Normalizer
 import java.util.Locale
 
 class MainActivity : Activity() {
+    private lateinit var visualRecognitionView: TextView
 
     private lateinit var result: TextView
     private lateinit var diagnosticView: TextView
@@ -69,6 +70,13 @@ class MainActivity : Activity() {
 ) ?: ""
 
 if (gridImagePath.isNotBlank()) {
+    val cleanImagePath = intent.getStringExtra(
+    BrawlCaptureService.EXTRA_CLEAN_IMAGE_PATH
+) ?: ""
+
+if (cleanImagePath.isNotBlank() && allBrawlers.isNotEmpty()) {
+    analyzeBrawlerImages(cleanImagePath)
+}
     val bitmap = BitmapFactory.decodeFile(gridImagePath)
 
     if (bitmap != null) {
