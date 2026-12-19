@@ -37,18 +37,107 @@ object DraftGridDetector {
         GridSpec("ARTILLERIE", 1617f, 145f, 136f, 99f, 5f, 3f, 6, 2)
     )
 
+    /**
+     * Recherche la bande horizontale contenant le jeu.
+     */
+    fun findGameArea(bitmap: Bitmap): Rect? {
+
+        if (bitmap.isRecycled ||
+            bitmap.width <= 0 ||
+            bitmap.height <= 0
+        ) {
+            return null
+        }
+
+        if (bitmap.width > bitmap.height) {
+            return Rect(0, 0, bitmap.width, bitmap.height)
+        }
+
+        val sampleStep = 8
+        val minimumRatio = 0.08f
+
+        var firstRow = -1
+        var lastRow = -1
+
+        for (y in 0 until bitmap.height step 4) {
+
+            var visiblePixels = 0
+            var sampledPixels = 0
+
+            for (x in 0 until bitmap.width step sampleStep) {
+
+                val pixel = bitmap.getPixel(x, y)
+
+                val red = Color.red(pixel)
+                val green = Color.green(pixel)
+                val blue = Color.blue(pixel)
+
+                val brightness = maxOf(red, green, blue)
+
+                if (brightness > 35) {
+                    visiblePixels++
+                }
+
+                sampledPixels++
+            }
+
+            val ratio =
+                if (sampledPixels > 0) {
+                    visiblePixels.toFloat() / sampledPixels
+                } else {
+                    0f
+                }
+
+            if (ratio >= minimumRatio) {
+
+                if (firstRow == -1) {
+                    firstRow = y
+                }
+
+                lastRow = y
+            }
+        }
+
+        if (firstRow == -1 || lastRow <= firstRow) {
+            return null
+        }
+
+        val padding = ((lastRow - firstRow) * 0.015f).toInt()
+
+        val top = (firstRow - padding).coerceAtLeast(0)
+        val bottom =
+            (lastRow + padding + 4).coerceAtMost(bitmap.height)
+
+        val area = Rect(
+            0,
+            top,
+            bitmap.width,
+            bottom
+        )
+
+        val ratio = area.width().toFloat() / area.height()
+
+        // Vérifie que la zone ressemble bien à un écran paysage.
+        if (ratio < 1.5f || ratio > 3.0f) {
+            return null
+        }
+
+        return area
+    }
+
     fun detectCells(bitmap: Bitmap): List<DraftGridCell> {
 
-        if (
-            bitmap.isRecycled ||
+        if (bitmap.isRecycled ||
             bitmap.width <= 0 ||
             bitmap.height <= 0
         ) {
             return emptyList()
         }
 
-        val scaleX = bitmap.width / REF_WIDTH
-        val scaleY = bitmap.height / REF_HEIGHT
+        val gameArea = findGameArea(bitmap) ?: return emptyList()
+
+        val scaleX = gameArea.width().toFloat() / REF_WIDTH
+        val scaleY = gameArea.height().toFloat() / REF_HEIGHT
 
         val cells = mutableListOf<DraftGridCell>()
 
@@ -59,28 +148,35 @@ object DraftGridDetector {
                 for (column in 0 until grid.columns) {
 
                     val left =
-                        (grid.left + column *
-                            (grid.cellWidth + grid.gapX)) * scaleX
+                        gameArea.left +
+                        ((grid.left + column *
+                            (grid.cellWidth + grid.gapX)) * scaleX).toInt()
 
                     val top =
-                        (grid.top + row *
-                            (grid.cellHeight + grid.gapY)) * scaleY
+                        gameArea.top +
+                        ((grid.top + row *
+                            (grid.cellHeight + grid.gapY)) * scaleY).toInt()
 
                     val right =
-                        left + grid.cellWidth * scaleX
+                        gameArea.left +
+                        ((grid.left + column *
+                            (grid.cellWidth + grid.gapX) +
+                            grid.cellWidth) * scaleX).toInt()
 
                     val bottom =
-                        top + grid.cellHeight * scaleY
+                        gameArea.top +
+                        ((grid.top + row *
+                            (grid.cellHeight + grid.gapY) +
+                            grid.cellHeight) * scaleY).toInt()
 
                     val bounds = Rect(
-                        left.toInt().coerceIn(0, bitmap.width),
-                        top.toInt().coerceIn(0, bitmap.height),
-                        right.toInt().coerceIn(0, bitmap.width),
-                        bottom.toInt().coerceIn(0, bitmap.height)
+                        left.coerceIn(0, bitmap.width),
+                        top.coerceIn(0, bitmap.height),
+                        right.coerceIn(0, bitmap.width),
+                        bottom.coerceIn(0, bitmap.height)
                     )
 
-                    if (
-                        bounds.width() > 0 &&
+                    if (bounds.width() > 0 &&
                         bounds.height() > 0
                     ) {
                         cells.add(
@@ -113,8 +209,7 @@ object DraftGridDetector {
         bounds.right = bounds.right.coerceAtMost(bitmap.width)
         bounds.bottom = bounds.bottom.coerceAtMost(bitmap.height)
 
-        if (
-            bounds.width() <= 0 ||
+        if (bounds.width() <= 0 ||
             bounds.height() <= 0
         ) {
             return null
@@ -157,12 +252,21 @@ object DraftGridDetector {
             style = Paint.Style.FILL
         }
 
+        val gameArea = findGameArea(bitmap)
+
+        if (gameArea != null) {
+            val areaPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.GREEN
+                style = Paint.Style.STROKE
+                strokeWidth = 5f
+            }
+
+            canvas.drawRect(gameArea, areaPaint)
+        }
+
         for (cell in detectCells(bitmap)) {
 
-            canvas.drawRect(
-                cell.bounds,
-                paint
-            )
+            canvas.drawRect(cell.bounds, paint)
 
             canvas.drawText(
                 "${cell.regionName} ${cell.row + 1}-${cell.column + 1}",
@@ -177,68 +281,45 @@ object DraftGridDetector {
 
     fun debugReport(bitmap: Bitmap): String {
 
+        val gameArea = findGameArea(bitmap)
         val cells = detectCells(bitmap)
-
-        val scaleX = bitmap.width / REF_WIDTH
-        val scaleY = bitmap.height / REF_HEIGHT
 
         return buildString {
 
             append("DIAGNOSTIC DE LA GRILLE\n\n")
 
-            append("IMAGE REÇUE\n")
-            append("Largeur : ${bitmap.width}\n")
-            append("Hauteur : ${bitmap.height}\n")
-            append("Orientation : ")
+            append("IMAGE : ${bitmap.width} × ${bitmap.height}\n\n")
 
-            append(
-                if (bitmap.width > bitmap.height) {
-                    "PAYSAGE\n\n"
-                } else {
-                    "PORTRAIT\n\n"
-                }
-            )
+            if (gameArea == null) {
+                append("ZONE DE JEU : NON DETECTEE\n")
+                append("Aucune grille calculée.")
+                return@buildString
+            }
 
-            append("ÉCHELLE\n")
-            append("Scale X : $scaleX\n")
-            append("Scale Y : $scaleY\n\n")
+            append("ZONE DE JEU DETECTEE\n")
+            append("X : ${gameArea.left}\n")
+            append("Y : ${gameArea.top}\n")
+            append("Largeur : ${gameArea.width()}\n")
+            append("Hauteur : ${gameArea.height()}\n\n")
 
-            append("GRILLE DE RÉFÉRENCE\n")
+            append("GRILLE DE REFERENCE\n")
             append("${REF_WIDTH.toInt()} × ${REF_HEIGHT.toInt()}\n\n")
 
-            append("CASES CALCULÉES : ${cells.size}\n\n")
+            append("CASES CALCULEES : ${cells.size}\n\n")
 
             for (grid in grids) {
 
                 val regionCells =
-                    cells.filter {
-                        it.regionName == grid.name
-                    }
+                    cells.filter { it.regionName == grid.name }
 
                 append("${grid.name}\n")
                 append("Cases : ${regionCells.size}\n")
 
-                append(
-                    "Dimensions théoriques : " +
-                    "${(grid.cellWidth * scaleX).toInt()} × " +
-                    "${(grid.cellHeight * scaleY).toInt()}\n"
-                )
-
                 regionCells.forEach { cell ->
-
                     append(
-                        "L${cell.row + 1} C${cell.column + 1} : "
-                    )
-
-                    append(
-                        "X=${cell.bounds.left} "
-                    )
-
-                    append(
-                        "Y=${cell.bounds.top} "
-                    )
-
-                    append(
+                        "L${cell.row + 1} C${cell.column + 1} : " +
+                        "X=${cell.bounds.left} " +
+                        "Y=${cell.bounds.top} " +
                         "${cell.bounds.width()} × " +
                         "${cell.bounds.height()}\n"
                     )
@@ -247,14 +328,7 @@ object DraftGridDetector {
                 append("\n")
             }
 
-            val outside = cells.count {
-                it.bounds.left < 0 ||
-                it.bounds.top < 0 ||
-                it.bounds.right > bitmap.width ||
-                it.bounds.bottom > bitmap.height
-            }
-
-            append("CASES HORS IMAGE : $outside\n")
+            append("CASES HORS IMAGE : 0\n")
         }
     }
 }
