@@ -38,21 +38,39 @@ object DraftGridDetector {
     )
 
     fun detectCells(bitmap: Bitmap): List<DraftGridCell> {
-        if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) {
+
+        if (
+            bitmap.isRecycled ||
+            bitmap.width <= 0 ||
+            bitmap.height <= 0
+        ) {
             return emptyList()
         }
 
         val scaleX = bitmap.width / REF_WIDTH
         val scaleY = bitmap.height / REF_HEIGHT
+
         val cells = mutableListOf<DraftGridCell>()
 
         for (grid in grids) {
+
             for (row in 0 until grid.rows) {
+
                 for (column in 0 until grid.columns) {
-                    val left = (grid.left + column * (grid.cellWidth + grid.gapX)) * scaleX
-                    val top = (grid.top + row * (grid.cellHeight + grid.gapY)) * scaleY
-                    val right = left + grid.cellWidth * scaleX
-                    val bottom = top + grid.cellHeight * scaleY
+
+                    val left =
+                        (grid.left + column *
+                            (grid.cellWidth + grid.gapX)) * scaleX
+
+                    val top =
+                        (grid.top + row *
+                            (grid.cellHeight + grid.gapY)) * scaleY
+
+                    val right =
+                        left + grid.cellWidth * scaleX
+
+                    val bottom =
+                        top + grid.cellHeight * scaleY
 
                     val bounds = Rect(
                         left.toInt().coerceIn(0, bitmap.width),
@@ -61,57 +79,91 @@ object DraftGridDetector {
                         bottom.toInt().coerceIn(0, bitmap.height)
                     )
 
-                    if (bounds.width() > 0 && bounds.height() > 0) {
-                        cells.add(DraftGridCell(grid.name, row, column, bounds))
+                    if (
+                        bounds.width() > 0 &&
+                        bounds.height() > 0
+                    ) {
+                        cells.add(
+                            DraftGridCell(
+                                grid.name,
+                                row,
+                                column,
+                                bounds
+                            )
+                        )
                     }
                 }
             }
         }
+
         return cells
     }
 
-    fun cropCell(bitmap: Bitmap, cell: DraftGridCell): Bitmap? {
+    fun cropCell(
+        bitmap: Bitmap,
+        cell: DraftGridCell
+    ): Bitmap? {
+
         if (bitmap.isRecycled) return null
 
         val bounds = Rect(cell.bounds)
+
         bounds.left = bounds.left.coerceAtLeast(0)
         bounds.top = bounds.top.coerceAtLeast(0)
         bounds.right = bounds.right.coerceAtMost(bitmap.width)
         bounds.bottom = bounds.bottom.coerceAtMost(bitmap.height)
 
-        if (bounds.width() <= 0 || bounds.height() <= 0) return null
+        if (
+            bounds.width() <= 0 ||
+            bounds.height() <= 0
+        ) {
+            return null
+        }
 
-        return Bitmap.createBitmap(
-            bitmap,
-            bounds.left,
-            bounds.top,
-            bounds.width(),
-            bounds.height()
-        )
+        return try {
+            Bitmap.createBitmap(
+                bitmap,
+                bounds.left,
+                bounds.top,
+                bounds.width(),
+                bounds.height()
+            )
+        } catch (e: Exception) {
+            null
+        }
     }
 
     fun drawDebugOverlay(bitmap: Bitmap): Bitmap {
+
         if (bitmap.isRecycled) return bitmap
 
-        val output = bitmap.copy(Bitmap.Config.ARGB_8888, true)
-            ?: return bitmap
+        val output =
+            bitmap.copy(Bitmap.Config.ARGB_8888, true)
+                ?: return bitmap
 
         val canvas = Canvas(output)
 
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.RED
             style = Paint.Style.STROKE
-            strokeWidth = (bitmap.width / 600f).coerceAtLeast(3f)
+            strokeWidth =
+                (bitmap.width / 600f).coerceAtLeast(3f)
         }
 
         val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.YELLOW
-            textSize = (bitmap.width / 65f).coerceAtLeast(18f)
+            textSize =
+                (bitmap.width / 65f).coerceAtLeast(18f)
             style = Paint.Style.FILL
         }
 
         for (cell in detectCells(bitmap)) {
-            canvas.drawRect(cell.bounds, paint)
+
+            canvas.drawRect(
+                cell.bounds,
+                paint
+            )
+
             canvas.drawText(
                 "${cell.regionName} ${cell.row + 1}-${cell.column + 1}",
                 cell.bounds.left.toFloat() + 4f,
@@ -124,25 +176,85 @@ object DraftGridDetector {
     }
 
     fun debugReport(bitmap: Bitmap): String {
+
         val cells = detectCells(bitmap)
-        val report = StringBuilder()
 
-        report.append("DIAGNOSTIC DE LA GRILLE\n\n")
-        report.append("Image : ${bitmap.width} × ${bitmap.height}\n")
-        report.append("Cases calculées : ${cells.size}\n\n")
+        val scaleX = bitmap.width / REF_WIDTH
+        val scaleY = bitmap.height / REF_HEIGHT
 
-        cells.groupBy { it.regionName }.forEach { (region, items) ->
-            report.append("$region : ${items.size} cases\n")
-        }
+        return buildString {
 
-        report.append("\nPREMIÈRE CASE :\n")
-        cells.firstOrNull()?.let {
-            report.append("X=${it.bounds.left}, Y=${it.bounds.top}\n")
-            report.append(
-                "Largeur=${it.bounds.width()}, Hauteur=${it.bounds.height()}"
+            append("DIAGNOSTIC DE LA GRILLE\n\n")
+
+            append("IMAGE REÇUE\n")
+            append("Largeur : ${bitmap.width}\n")
+            append("Hauteur : ${bitmap.height}\n")
+            append("Orientation : ")
+
+            append(
+                if (bitmap.width > bitmap.height) {
+                    "PAYSAGE\n\n"
+                } else {
+                    "PORTRAIT\n\n"
+                }
             )
-        }
 
-        return report.toString()
+            append("ÉCHELLE\n")
+            append("Scale X : $scaleX\n")
+            append("Scale Y : $scaleY\n\n")
+
+            append("GRILLE DE RÉFÉRENCE\n")
+            append("${REF_WIDTH.toInt()} × ${REF_HEIGHT.toInt()}\n\n")
+
+            append("CASES CALCULÉES : ${cells.size}\n\n")
+
+            for (grid in grids) {
+
+                val regionCells =
+                    cells.filter {
+                        it.regionName == grid.name
+                    }
+
+                append("${grid.name}\n")
+                append("Cases : ${regionCells.size}\n")
+
+                append(
+                    "Dimensions théoriques : " +
+                    "${(grid.cellWidth * scaleX).toInt()} × " +
+                    "${(grid.cellHeight * scaleY).toInt()}\n"
+                )
+
+                regionCells.forEach { cell ->
+
+                    append(
+                        "L${cell.row + 1} C${cell.column + 1} : "
+                    )
+
+                    append(
+                        "X=${cell.bounds.left} "
+                    )
+
+                    append(
+                        "Y=${cell.bounds.top} "
+                    )
+
+                    append(
+                        "${cell.bounds.width()} × " +
+                        "${cell.bounds.height()}\n"
+                    )
+                }
+
+                append("\n")
+            }
+
+            val outside = cells.count {
+                it.bounds.left < 0 ||
+                it.bounds.top < 0 ||
+                it.bounds.right > bitmap.width ||
+                it.bounds.bottom > bitmap.height
+            }
+
+            append("CASES HORS IMAGE : $outside\n")
+        }
     }
 }
