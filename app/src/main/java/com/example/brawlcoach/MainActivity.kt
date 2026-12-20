@@ -818,14 +818,9 @@ private fun loadMapStats(mapName: String) {
 
                 append("RECONNAISSANCE VISUELLE\n\n")
 
-                if (recommendations.isEmpty()) {
-    result.text =
-        "Aucune recommandation disponible.\n\n" +
-        "Il faut des statistiques BrawlPro exploitables " +
-        "pour cette carte.\n\n" +
-        "Aucun classement artificiel ne sera affiché."
-    return
-                } {
+ if (recognitions.isEmpty()) {
+    append("Aucun Brawler reconnu dans la grille.\n")
+} else {
 
                     recognitions.forEach { recognition ->
 
