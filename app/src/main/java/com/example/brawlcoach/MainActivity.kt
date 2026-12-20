@@ -263,6 +263,7 @@ if (cleanImagePath.isNotBlank() && allBrawlers.isNotEmpty()) {
         content.addView(captureButton)
         content.addView(loadButton)
         content.addView(statsButton)
+        content.addView(diagnosticBrawlerButton)
         content.addView(result)
 content.addView(gridImageView)
 content.addView(diagnosticView)
