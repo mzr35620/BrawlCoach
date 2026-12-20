@@ -2,7 +2,6 @@
 package com.example.brawlcoach
 
 import android.content.Context
-import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -142,63 +141,42 @@ object BrawlApi {
         }
     }
 
-    
-fun getBrawlers(): List<Brawler> {
-    val array = download("/v1/brawlers")
-        .optJSONArray("list")
-        ?: return emptyList()
+    // Tous les Brawlers présents dans la réponse API sont conservés.
+    fun getBrawlers(): List<Brawler> {
+        val array = download("/v1/brawlers")
+            .optJSONArray("list")
+            ?: return emptyList()
 
-    return (0 until array.length()).mapNotNull { index ->
-        val item = array.optJSONObject(index)
-            ?: return@mapNotNull null
+        return (0 until array.length()).mapNotNull { index ->
+            val item = array.optJSONObject(index)
+                ?: return@mapNotNull null
 
-        val id = item.optInt("id")
-        val name = item.optString("name", "").trim()
+            val id = item.optInt("id")
+            val name = item.optString("name", "").trim()
 
-        if (id <= 0 || name.isBlank()) {
-            return@mapNotNull null
-        }
-
-        val rarity = item.optJSONObject("rarity")
-        val brawlerClass = item.optJSONObject("class")
-
-        val imageUrl = item.optString("imageUrl2", "")
-            .ifBlank {
-                item.optString("imageUrl", "")
+            if (id <= 0 || name.isBlank()) {
+                return@mapNotNull null
             }
-
-        Brawler(
-            id = id,
-            name = name,
-            imageUrl = imageUrl,
-            rarity = rarity?.optString("name") ?: "",
-            className = brawlerClass?.optString("name") ?: "",
-            gadgets = readAbilities(item, "gadgets"),
-            starPowers = readAbilities(item, "starPowers")
-        )
-    }.distinctBy { it.id }
-}
-
 
             val rarity = item.optJSONObject("rarity")
             val brawlerClass = item.optJSONObject("class")
 
+            val imageUrl = item.optString("imageUrl2", "")
+                .ifBlank {
+                    item.optString("imageUrl", "")
+                }
+
             Brawler(
-                id = item.optInt("id"),
-                name = item.optString("name"),
-                imageUrl = item.optString("imageUrl2"),
+                id = id,
+                name = name,
+                imageUrl = imageUrl,
                 rarity = rarity?.optString("name") ?: "",
                 className = brawlerClass?.optString("name") ?: "",
                 gadgets = readAbilities(item, "gadgets"),
                 starPowers = readAbilities(item, "starPowers")
             )
-        }
+        }.distinctBy { it.id }
     }
-
-    /*
-     * Les fichiers locations et localization/fr sont des objets
-     * JSON indexés par nom interne et par TID.
-     */
 
     private fun parseFrenchNames(
         locationsText: String,
