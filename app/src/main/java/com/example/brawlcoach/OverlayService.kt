@@ -20,6 +20,14 @@ import android.widget.TextView
 
 class OverlayService : Service() {
 
+    companion object {
+        const val ACTION_RECOMMENDATIONS =
+            "com.example.brawlcoach.ACTION_RECOMMENDATIONS"
+
+        const val EXTRA_RECOMMENDATIONS =
+            "extra_recommendations"
+    }
+
     private var windowManager: WindowManager? = null
     private var panel: View? = null
     private var body: LinearLayout? = null
@@ -33,6 +41,8 @@ class OverlayService : Service() {
     private var detectedMode: String? = null
     private var detectedMap: String? = null
 
+    private var recommendations = arrayListOf<String>()
+
     private val green = Color.rgb(65, 230, 145)
     private val white = Color.WHITE
     private val muted = Color.rgb(170, 180, 195)
@@ -43,25 +53,37 @@ class OverlayService : Service() {
             context: Context?,
             intent: Intent?
         ) {
-            if (intent?.action != BrawlCaptureService.ACTION_STATUS) {
-                return
+            when (intent?.action) {
+
+                BrawlCaptureService.ACTION_STATUS -> {
+
+                    val message = intent.getStringExtra(
+                        BrawlCaptureService.EXTRA_STATUS
+                    ) ?: ""
+
+                    statusText?.text = "●  $message"
+
+                    detectedMode = intent.getStringExtra(
+                        BrawlCaptureService.EXTRA_MODE
+                    )?.takeIf { it.isNotBlank() }
+
+                    detectedMap = intent.getStringExtra(
+                        BrawlCaptureService.EXTRA_MAP
+                    )?.takeIf { it.isNotBlank() }
+
+                    renderModeMap()
+                }
+
+                ACTION_RECOMMENDATIONS -> {
+
+                    recommendations =
+                        intent.getStringArrayListExtra(
+                            EXTRA_RECOMMENDATIONS
+                        ) ?: arrayListOf()
+
+                    renderModeMap()
+                }
             }
-
-            val message = intent.getStringExtra(
-                BrawlCaptureService.EXTRA_STATUS
-            ) ?: ""
-
-            statusText?.text = "●  $message"
-
-            detectedMode = intent.getStringExtra(
-                BrawlCaptureService.EXTRA_MODE
-            )?.takeIf { it.isNotBlank() }
-
-            detectedMap = intent.getStringExtra(
-                BrawlCaptureService.EXTRA_MAP
-            )?.takeIf { it.isNotBlank() }
-
-            renderModeMap()
         }
     }
 
@@ -69,9 +91,10 @@ class OverlayService : Service() {
 
         if (receiverRegistered) return
 
-        val filter = IntentFilter(
-            BrawlCaptureService.ACTION_STATUS
-        )
+        val filter = IntentFilter().apply {
+            addAction(BrawlCaptureService.ACTION_STATUS)
+            addAction(ACTION_RECOMMENDATIONS)
+        }
 
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(
@@ -354,7 +377,6 @@ class OverlayService : Service() {
         )
 
         when {
-
             mode != null && map != null -> {
                 container.addView(
                     makeText(
@@ -387,6 +409,52 @@ class OverlayService : Service() {
                         muted
                     ).apply {
                         setPadding(0, 10, 0, 2)
+                    }
+                )
+            }
+        }
+
+        addRecommendationDisplay(container)
+    }
+
+    private fun addRecommendationDisplay(
+        container: LinearLayout
+    ) {
+
+        container.addView(
+            makeText(
+                "TOP 3 BRAWLERS",
+                13f,
+                green
+            ).apply {
+                setPadding(0, 12, 0, 5)
+            }
+        )
+
+        if (recommendations.isEmpty()) {
+
+            container.addView(
+                makeText(
+                    "En attente des statistiques BrawlPro...",
+                    11f,
+                    muted
+                ).apply {
+                    setPadding(0, 5, 0, 5)
+                }
+            )
+
+        } else {
+
+            recommendations.take(3).forEachIndexed {
+                    index, name ->
+
+                container.addView(
+                    makeText(
+                        "${index + 1}. $name",
+                        13f,
+                        white
+                    ).apply {
+                        setPadding(4, 5, 0, 5)
                     }
                 )
             }
