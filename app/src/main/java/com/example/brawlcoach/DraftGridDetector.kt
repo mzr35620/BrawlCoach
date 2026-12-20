@@ -31,11 +31,24 @@ object DraftGridDetector {
         val columns: Int
     )
 
-    private val grids = listOf(
-        GridSpec("CENTRALE", 694f, 145f, 140f, 99f, 5f, 3f, 6, 3),
-        GridSpec("TIR_ELITE", 1300f, 145f, 142f, 99f, 5f, 3f, 6, 2),
-        GridSpec("ARTILLERIE", 1617f, 145f, 136f, 99f, 5f, 3f, 6, 2)
+    
+private val grids = listOf(
+    GridSpec(
+        "GRILLE_GAUCHE",
+        665f, 75f,
+        96f, 96f,
+        4f, 5f,
+        6, 5
+    ),
+    GridSpec(
+        "GRILLE_DROITE",
+        1198f, 75f,
+        103f, 96f,
+        4f, 5f,
+        6, 4
     )
+)
+
 
     /**
      * Recherche la bande horizontale contenant le jeu.
