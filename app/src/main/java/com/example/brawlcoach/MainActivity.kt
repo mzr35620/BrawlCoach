@@ -625,79 +625,77 @@ renderDetectionJournal()
             .trim('-')
     }
 
-    private fun loadMapStats(mapName: String) {
 
-        val mapKey = normalizeMapSlug(mapName)
+private fun loadMapStats(mapName: String) {
+    val mapKey = normalizeMapSlug(mapName)
 
-        if (mapKey.isBlank()) {
-            return
-        }
+    if (mapKey.isBlank()) return
 
-        if (statsLoadedMap == mapKey ||
-            statsLoadingMap == mapKey
-        ) {
-            return
-        }
+    if (statsLoadedMap == mapKey ||
+        statsLoadingMap == mapKey
+    ) {
+        return
+    }
 
-        statsLoadingMap = mapKey
+    statsLoadingMap = mapKey
+    BrawlCoachAI.clearMapStats()
+    statsLoadedMap = ""
 
-        BrawlCoachAI.clearMapStats()
-        statsLoadedMap = ""
+    result.text =
+        "Récupération des statistiques BrawlPro...\n\n" +
+        "Carte : $mapName"
 
-        Thread {
+    Thread {
+        try {
+            val stats = BrawlProStats.fetchMapStats(mapKey)
 
-            try {
+            runOnUiThread {
+                statsLoadingMap = ""
 
-                val stats = BrawlProStats.fetchMapStats(mapKey)
-
-                runOnUiThread {
-
-                    statsLoadingMap = ""
-
-                    if (normalizeMapSlug(selectedMap) != mapKey) {
-                        return@runOnUiThread
-                    }
-
-                    if (stats.isNotEmpty()) {
-
-                        BrawlCoachAI.setMapStats(
-                            mapName = selectedMap,
-                            stats = stats
-                        )
-
-                        statsLoadedMap = mapKey
-                        lastRecommendationKey = "$selectedMode|$selectedMap|stats"
-                        recommendBrawlers()
-
-                    } else {
-
-                        BrawlCoachAI.clearMapStats()
-
-                        result.text =
-                            "Aucune statistique BrawlPro trouvée pour $mapName.\n\n" +
-                            "Le classement stratégique reste actif."
-                    }
+                if (normalizeMapSlug(selectedMap) != mapKey) {
+                    return@runOnUiThread
                 }
 
-            } catch (e: Exception) {
+                // Évite de relancer la même recherche à chaque capture.
+                statsLoadedMap = mapKey
 
-                runOnUiThread {
+                if (stats.isNotEmpty()) {
+                    BrawlCoachAI.setMapStats(
+                        mapName = selectedMap,
+                        stats = stats
+                    )
 
-                    statsLoadingMap = ""
+                    lastRecommendationKey =
+                        "$selectedMode|$selectedMap|stats"
 
-                    if (normalizeMapSlug(selectedMap) == mapKey) {
-                        BrawlCoachAI.clearMapStats()
+                    recommendBrawlers()
+                } else {
+                    BrawlCoachAI.clearMapStats()
 
-                        result.text =
-                            "BrawlPro indisponible pour $mapName.\n\n" +
-                            "Le classement stratégique reste actif.\n\n" +
-                            e.javaClass.simpleName
-                    }
+                    result.text =
+                        "Aucune statistique BrawlPro exploitable " +
+                        "pour $mapName.\n\n" +
+                        "Aucun classement artificiel ne sera affiché."
                 }
             }
+        } catch (e: Exception) {
+            runOnUiThread {
+                statsLoadingMap = ""
 
-        }.start()
-    }
+                if (normalizeMapSlug(selectedMap) == mapKey) {
+                    statsLoadedMap = mapKey
+                    BrawlCoachAI.clearMapStats()
+
+                    result.text =
+                        "BrawlPro indisponible pour $mapName.\n\n" +
+                        "Aucun classement artificiel ne sera affiché.\n\n" +
+                        "Erreur : ${e.javaClass.simpleName}"
+                }
+            }
+        }
+    }.start()
+}
+
 
     private fun testBrawlProStats() {
 
@@ -820,10 +818,14 @@ renderDetectionJournal()
 
                 append("RECONNAISSANCE VISUELLE\n\n")
 
-                if (recognitions.isEmpty()) {
-                    append("Aucun Brawler reconnu.\n")
-                    append("Les zones de détection devront être ajustées.")
-                } else {
+                if (recommendations.isEmpty()) {
+    result.text =
+        "Aucune recommandation disponible.\n\n" +
+        "Il faut des statistiques BrawlPro exploitables " +
+        "pour cette carte.\n\n" +
+        "Aucun classement artificiel ne sera affiché."
+    return
+                } {
 
                     recognitions.forEach { recognition ->
 
