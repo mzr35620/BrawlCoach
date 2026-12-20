@@ -37,113 +37,25 @@ object DraftGridDetector {
         GridSpec("ARTILLERIE", 1617f, 145f, 136f, 99f, 5f, 3f, 6, 2)
     )
 
-    /**
-     * Repère automatiquement la zone colorée du jeu
-     * dans une capture contenant des bandes noires.
-     */
+    // MODIFICATION : toute l'image sert de référence.
     fun detectGameBounds(bitmap: Bitmap): Rect? {
-
         if (
             bitmap.isRecycled ||
             bitmap.width <= 0 ||
             bitmap.height <= 0
-        ) return null
-
-        val width = bitmap.width
-        val height = bitmap.height
-
-        val rowCounts = IntArray(height)
-
-        for (y in 0 until height) {
-            var count = 0
-
-            for (x in 0 until width step 3) {
-                val color = bitmap.getPixel(x, y)
-
-                val red = Color.red(color)
-                val green = Color.green(color)
-                val blue = Color.blue(color)
-
-                val maximum = maxOf(red, green, blue)
-                val minimum = minOf(red, green, blue)
-
-                if (
-                    maximum > 85 &&
-                    maximum - minimum > 45
-                ) {
-                    count++
-                }
-            }
-
-            rowCounts[y] = count
+        ) {
+            return null
         }
-
-        val minimumRowPixels = (width / 3 * 0.015f)
-            .toInt()
-            .coerceAtLeast(5)
-
-        var top = -1
-        var bottom = -1
-
-        for (y in rowCounts.indices) {
-            if (rowCounts[y] >= minimumRowPixels) {
-                if (top == -1) top = y
-                bottom = y
-            }
-        }
-
-        if (top == -1 || bottom <= top) return null
-
-        var left = width
-        var right = 0
-
-        val minimumColumnPixels =
-            ((bottom - top) / 3 * 0.015f)
-                .toInt()
-                .coerceAtLeast(3)
-
-        for (x in 0 until width step 3) {
-            var count = 0
-
-            for (y in top..bottom step 3) {
-                val color = bitmap.getPixel(x, y)
-
-                val red = Color.red(color)
-                val green = Color.green(color)
-                val blue = Color.blue(color)
-
-                val maximum = maxOf(red, green, blue)
-                val minimum = minOf(red, green, blue)
-
-                if (
-                    maximum > 85 &&
-                    maximum - minimum > 45
-                ) {
-                    count++
-                }
-            }
-
-            if (count >= minimumColumnPixels) {
-                left = minOf(left, x)
-                right = maxOf(right, x)
-            }
-        }
-
-        if (right <= left) return null
-
-        val marginX = ((right - left) * 0.01f).toInt()
-        val marginY = ((bottom - top) * 0.01f).toInt()
 
         return Rect(
-            (left - marginX).coerceAtLeast(0),
-            (top - marginY).coerceAtLeast(0),
-            (right + marginX).coerceAtMost(width),
-            (bottom + marginY).coerceAtMost(height)
+            0,
+            0,
+            bitmap.width,
+            bitmap.height
         )
     }
 
     fun detectCells(bitmap: Bitmap): List<DraftGridCell> {
-
         if (bitmap.isRecycled) return emptyList()
 
         val gameBounds = detectGameBounds(bitmap)
@@ -163,13 +75,13 @@ object DraftGridDetector {
 
                     val left =
                         gameBounds.left +
-                        (grid.left + column *
-                            (grid.cellWidth + grid.gapX)) * scaleX
+                            (grid.left + column *
+                                (grid.cellWidth + grid.gapX)) * scaleX
 
                     val top =
                         gameBounds.top +
-                        (grid.top + row *
-                            (grid.cellHeight + grid.gapY)) * scaleY
+                            (grid.top + row *
+                                (grid.cellHeight + grid.gapY)) * scaleY
 
                     val right =
                         left + grid.cellWidth * scaleX
@@ -208,7 +120,6 @@ object DraftGridDetector {
         bitmap: Bitmap,
         cell: DraftGridCell
     ): Bitmap? {
-
         if (bitmap.isRecycled) return null
 
         val bounds = Rect(cell.bounds)
@@ -218,7 +129,10 @@ object DraftGridDetector {
         bounds.right = bounds.right.coerceAtMost(bitmap.width)
         bounds.bottom = bounds.bottom.coerceAtMost(bitmap.height)
 
-        if (bounds.width() <= 0 || bounds.height() <= 0) {
+        if (
+            bounds.width() <= 0 ||
+            bounds.height() <= 0
+        ) {
             return null
         }
 
@@ -236,7 +150,6 @@ object DraftGridDetector {
     }
 
     fun drawDebugOverlay(bitmap: Bitmap): Bitmap {
-
         if (bitmap.isRecycled) return bitmap
 
         val output =
@@ -283,12 +196,10 @@ object DraftGridDetector {
     }
 
     fun debugReport(bitmap: Bitmap): String {
-
         val gameBounds = detectGameBounds(bitmap)
         val cells = detectCells(bitmap)
 
         return buildString {
-
             append("DIAGNOSTIC DE LA GRILLE\n\n")
             append("Image : ${bitmap.width} × ${bitmap.height}\n")
 
@@ -310,7 +221,6 @@ object DraftGridDetector {
             append("CASES CALCULEES : ${cells.size}\n\n")
 
             for (grid in grids) {
-
                 val regionCells =
                     cells.filter { it.regionName == grid.name }
 
@@ -319,10 +229,10 @@ object DraftGridDetector {
                 regionCells.forEach { cell ->
                     append(
                         "L${cell.row + 1} C${cell.column + 1} : " +
-                        "X=${cell.bounds.left} " +
-                        "Y=${cell.bounds.top} " +
-                        "${cell.bounds.width()} × " +
-                        "${cell.bounds.height()}\n"
+                            "X=${cell.bounds.left} " +
+                            "Y=${cell.bounds.top} " +
+                            "${cell.bounds.width()} × " +
+                            "${cell.bounds.height()}\n"
                     )
                 }
 
