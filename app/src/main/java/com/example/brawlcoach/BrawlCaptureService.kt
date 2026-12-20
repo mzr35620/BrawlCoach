@@ -367,26 +367,29 @@ private fun saveCleanGridImage(bitmap: Bitmap): String? {
                         return@execute
                     }
 
-                    val cleanImagePath: String?
-                    val gridImagePath: String?
+                    
+val elapsed =
+    SystemClock.elapsedRealtime() - captureStartTime
 
-                    if (
-                        !gridDiagnosticSent &&
-                        SystemClock.elapsedRealtime() - captureStartTime >= 3000L &&
-                        hasVisualContent(bitmap)
-                    ) {
-                        cleanImagePath = saveCleanGridImage(bitmap)
-                        gridImagePath = saveGridDebugImage(bitmap)
+val hasContent =
+    elapsed >= 3000L && hasVisualContent(bitmap)
 
-                        if (cleanImagePath != null &&
-                            gridImagePath != null
-                        ) {
-                            gridDiagnosticSent = true
-                        }
-                    } else {
-                        cleanImagePath = null
-                        gridImagePath = null
-                    }
+// Une nouvelle image propre à chaque cycle.
+val cleanImagePath =
+    if (hasContent) saveCleanGridImage(bitmap) else null
+
+// L'image avec les rectangles rouges reste un diagnostic unique.
+val gridImagePath =
+    if (hasContent && !gridDiagnosticSent) {
+        saveGridDebugImage(bitmap)
+    } else {
+        null
+    }
+
+if (gridImagePath != null) {
+    gridDiagnosticSent = true
+}
+
 
                     val gridReport =
                         if (gridImagePath != null) {
