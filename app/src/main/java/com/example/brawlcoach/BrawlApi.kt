@@ -142,18 +142,43 @@ object BrawlApi {
         }
     }
 
-    fun getBrawlers(): List<Brawler> {
-        val array = download("/v1/brawlers")
-            .optJSONArray("list")
-            ?: return emptyList()
+    
+fun getBrawlers(): List<Brawler> {
+    val array = download("/v1/brawlers")
+        .optJSONArray("list")
+        ?: return emptyList()
 
-        return (0 until array.length()).mapNotNull { index ->
-            val item = array.optJSONObject(index)
-                ?: return@mapNotNull null
+    return (0 until array.length()).mapNotNull { index ->
+        val item = array.optJSONObject(index)
+            ?: return@mapNotNull null
 
-            if (!item.optBoolean("released", true)) {
-                return@mapNotNull null
+        val id = item.optInt("id")
+        val name = item.optString("name", "").trim()
+
+        if (id <= 0 || name.isBlank()) {
+            return@mapNotNull null
+        }
+
+        val rarity = item.optJSONObject("rarity")
+        val brawlerClass = item.optJSONObject("class")
+
+        val imageUrl = item.optString("imageUrl2", "")
+            .ifBlank {
+                item.optString("imageUrl", "")
             }
+
+        Brawler(
+            id = id,
+            name = name,
+            imageUrl = imageUrl,
+            rarity = rarity?.optString("name") ?: "",
+            className = brawlerClass?.optString("name") ?: "",
+            gadgets = readAbilities(item, "gadgets"),
+            starPowers = readAbilities(item, "starPowers")
+        )
+    }.distinctBy { it.id }
+}
+
 
             val rarity = item.optJSONObject("rarity")
             val brawlerClass = item.optJSONObject("class")
