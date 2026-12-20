@@ -868,6 +868,22 @@ private fun loadMapStats(mapName: String) {
             enemies = emptyList(),
             limit = 3
         )
+                val overlayIntent = Intent(
+    OverlayService.ACTION_RECOMMENDATIONS
+).apply {
+    setPackage(packageName)
+
+    putStringArrayListExtra(
+        OverlayService.EXTRA_RECOMMENDATIONS,
+        ArrayList(
+            recommendations.map {
+                it.brawler.name
+            }
+        )
+    )
+}
+
+sendBroadcast(overlayIntent)
 
         if (recommendations.isEmpty()) {
             result.text = "Aucune recommandation disponible pour ce mode."
