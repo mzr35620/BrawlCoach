@@ -141,7 +141,7 @@ object BrawlApi {
         }
     }
 
-    // Tous les Brawlers présents dans la réponse API sont conservés.
+    // Récupération de tous les Brawlers présents dans l'API.
     fun getBrawlers(): List<Brawler> {
         val array = download("/v1/brawlers")
             .optJSONArray("list")
@@ -176,6 +176,84 @@ object BrawlApi {
                 starPowers = readAbilities(item, "starPowers")
             )
         }.distinctBy { it.id }
+    }
+
+    // Diagnostic détaillé de la réponse BrawlAPI.
+    fun getBrawlerDiagnostic(): String {
+        val array = download("/v1/brawlers")
+            .optJSONArray("list")
+            ?: return "Aucune liste de Brawlers reçue."
+
+        val ids = mutableSetOf<Int>()
+        val duplicates = mutableListOf<String>()
+        val invalid = mutableListOf<String>()
+        val unreleased = mutableListOf<String>()
+
+        var validCount = 0
+
+        for (index in 0 until array.length()) {
+            val item = array.optJSONObject(index)
+
+            if (item == null) {
+                invalid.add("Entrée $index : objet invalide")
+                continue
+            }
+
+            val id = item.optInt("id")
+            val name = item.optString("name", "").trim()
+
+            if (id <= 0 || name.isBlank()) {
+                invalid.add("Entrée $index : ID=$id, nom=$name")
+                continue
+            }
+
+            validCount++
+
+            if (!ids.add(id)) {
+                duplicates.add("$name (ID $id)")
+            }
+
+            if (!item.optBoolean("released", true)) {
+                unreleased.add("$name (ID $id)")
+            }
+        }
+
+        return buildString {
+            append("DIAGNOSTIC BRAWLAPI\n\n")
+            append("Entrées reçues : ${array.length()}\n")
+            append("Entrées valides : $validCount\n")
+            append("Identifiants uniques : ${ids.size}\n")
+            append("Doublons : ${duplicates.size}\n")
+            append("Non publiés : ${unreleased.size}\n")
+            append("Entrées invalides : ${invalid.size}\n\n")
+
+            append("BRAWLERS NON PUBLIÉS\n")
+            if (unreleased.isEmpty()) {
+                append("Aucun\n")
+            } else {
+                unreleased.forEach {
+                    append("$it\n")
+                }
+            }
+
+            append("\nDOUBLONS\n")
+            if (duplicates.isEmpty()) {
+                append("Aucun\n")
+            } else {
+                duplicates.forEach {
+                    append("$it\n")
+                }
+            }
+
+            append("\nENTRÉES INVALIDES\n")
+            if (invalid.isEmpty()) {
+                append("Aucune\n")
+            } else {
+                invalid.forEach {
+                    append("$it\n")
+                }
+            }
+        }
     }
 
     private fun parseFrenchNames(
