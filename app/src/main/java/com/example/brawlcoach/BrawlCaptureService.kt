@@ -347,6 +347,12 @@ private fun saveCleanGridImage(bitmap: Bitmap): String? {
                 output
             )
         }
+        cacheDir.listFiles()
+    ?.filter {
+        it.name.startsWith("draft_frame_") &&
+        it.lastModified() < System.currentTimeMillis() - 30_000L
+    }
+    ?.forEach { it.delete() }
 
         file.absolutePath
 
