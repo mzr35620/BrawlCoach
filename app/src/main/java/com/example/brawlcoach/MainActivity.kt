@@ -33,6 +33,7 @@ class MainActivity : Activity() {
     private lateinit var loadButton: Button
     private lateinit var captureButton: Button
     private lateinit var statsButton: Button
+    private lateinit var diagnosticBrawlerButton: Button
 
     private var allBrawlers: List<Brawler> = emptyList()
     private var allMaps: List<BrawlMap> = emptyList()
@@ -224,6 +225,35 @@ if (cleanImagePath.isNotBlank() && allBrawlers.isNotEmpty()) {
                 loadBrawlData()
             }
         }
+        
+diagnosticBrawlerButton = Button(this).apply {
+    text = "DIAGNOSTIC BRAWLERS"
+
+    setOnClickListener {
+        isEnabled = false
+        text = "ANALYSE EN COURS..."
+
+        Thread {
+            try {
+                val diagnostic = BrawlApi.getBrawlerDiagnostic()
+
+                runOnUiThread {
+                    result.text = diagnostic
+                    isEnabled = true
+                    text = "DIAGNOSTIC BRAWLERS"
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    result.text =
+                        "Erreur diagnostic : ${e.message}"
+                    isEnabled = true
+                    text = "RÉESSAYER LE DIAGNOSTIC"
+                }
+            }
+        }.start()
+    }
+}
+
 
         statsButton = Button(this).apply {
             text = "TESTER LES STATISTIQUES BRAWLPRO"
