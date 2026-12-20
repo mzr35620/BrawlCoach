@@ -27,8 +27,12 @@ android {
 }
 
 dependencies {
+    // Reconnaissance visuelle sur le téléphone
+    implementation("com.google.ai.edge.litert:litert:2.4.1")
+
+    // OCR existant
     implementation("com.google.mlkit:text-recognition:16.0.1")
 
-    // Analyse HTML pour les statistiques BrawlPro
+    // Analyse des statistiques BrawlPro
     implementation("org.jsoup:jsoup:1.24.1")
 }
