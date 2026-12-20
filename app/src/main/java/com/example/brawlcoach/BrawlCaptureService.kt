@@ -332,24 +332,29 @@ class BrawlCaptureService : Service() {
         }
     }
 
-    private fun saveCleanGridImage(bitmap: Bitmap): String? {
-        return try {
-            val file = File(cacheDir, "draft_grid_clean.png")
+    
+private fun saveCleanGridImage(bitmap: Bitmap): String? {
+    return try {
+        val file = File(
+            cacheDir,
+            "draft_frame_${SystemClock.elapsedRealtime()}.png"
+        )
 
-            FileOutputStream(file).use { output ->
-                bitmap.compress(
-                    Bitmap.CompressFormat.PNG,
-                    100,
-                    output
-                )
-            }
-
-            file.absolutePath
-
-        } catch (e: Exception) {
-            null
+        FileOutputStream(file).use { output ->
+            bitmap.compress(
+                Bitmap.CompressFormat.PNG,
+                100,
+                output
+            )
         }
+
+        file.absolutePath
+
+    } catch (e: Exception) {
+        null
     }
+}
+
 
     private fun analyzeFrame(bitmap: Bitmap) {
 
